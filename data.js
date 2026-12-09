@@ -1,7 +1,18 @@
-/* Logan'sCafe dashboard: data.js
+/* Crema dashboard: data.js
    Everything here is made-up demo data. Orders come from a seeded random
    number generator, so each day always gets the same orders: reload the page
-   and the numbers stay put, and today's figures grow as the clock moves. */
+   and the numbers stay put, and today's figures grow as the clock moves.
+   Names and words come in pairs, [English, Arabic]; the page's language
+   (<html lang>) picks one. */
+
+/* ---------- Language, and where the photos are ---------- */
+
+const lang = document.documentElement.lang.startsWith("ar") ? "ar" : "en";
+const AR = lang === "ar";
+const pick = (pair) => (Array.isArray(pair) ? pair[AR ? 1 : 0] : pair);
+
+// the photos sit beside this file, so the English page in en/ finds them too
+const assetRoot = new URL(".", document.currentScript.src).href;
 
 /* ---------- Dates ---------- */
 
@@ -36,26 +47,26 @@ const openingHours = [
 /* ---------- The menu (the same as the café's website) ---------- */
 
 const categories = [
-  { id: "coffee", name: "Coffee", photo: "assets/menu-coffee.webp" },
-  { id: "cold", name: "Cold drinks", photo: "assets/menu-cold.webp" },
-  { id: "pastries", name: "Pastries", photo: "assets/menu-pastries.webp" },
-];
+  { id: "coffee", name: ["Coffee", "القهوة"], line: ["Four classics, made properly", "أربعة أصناف كلاسيكية، نُعدّها كما يجب"], photo: "menu-coffee.webp" },
+  { id: "cold", name: ["Cold drinks", "المشروبات الباردة"], line: ["For the warmer days", "للأيام الدافئة"], photo: "menu-cold.webp" },
+  { id: "pastries", name: ["Pastries", "المعجنات"], line: ["Baked here every morning", "نخبزها هنا كل صباح"], photo: "menu-pastries.webp" },
+].map((category) => ({ ...category, name: pick(category.name), line: pick(category.line), photo: assetRoot + "assets/" + category.photo }));
 
 // popularity: how often it gets picked compared with the rest
 const defaultMenu = [
-  { id: "espresso", category: "coffee", name: "Espresso", price: 3.5, popularity: 7, desc: "Rich and bold, from freshly ground single-origin beans." },
-  { id: "americano", category: "coffee", name: "Americano", price: 3.75, popularity: 9, desc: "A double shot, lengthened with hot water." },
-  { id: "flat-white", category: "coffee", name: "Flat White", price: 4, popularity: 14, desc: "Velvety microfoam over a double shot." },
-  { id: "cappuccino", category: "coffee", name: "Cappuccino", price: 4.5, popularity: 12, desc: "Silky froth and a dusting of cocoa." },
-  { id: "cold-brew", category: "cold", name: "Cold Brew", price: 5, popularity: 5, desc: "Steeped for 12 hours, served over ice." },
-  { id: "iced-latte", category: "cold", name: "Iced Latte", price: 4.75, popularity: 7, desc: "Espresso and cold milk, poured over ice." },
-  { id: "iced-matcha", category: "cold", name: "Iced Matcha Latte", price: 5.5, popularity: 4, desc: "Ceremonial-grade matcha with oat milk." },
-  { id: "vanilla-cloud", category: "cold", name: "Vanilla Cloud Latte", price: 5.5, popularity: 8, desc: "Vanilla, espresso and cold foam." },
-  { id: "croissant", category: "pastries", name: "Butter Croissant", price: 3, popularity: 12, desc: "Flaky and golden, baked every morning." },
-  { id: "pain-au-chocolat", category: "pastries", name: "Pain au Chocolat", price: 3.5, popularity: 8, desc: "Two bars of dark chocolate in buttery layers." },
-  { id: "cinnamon-roll", category: "pastries", name: "Cinnamon Roll", price: 3.75, popularity: 7, desc: "Soft and gooey, with cream cheese frosting." },
-  { id: "almond-tart", category: "pastries", name: "Almond Tart", price: 4.25, popularity: 4, desc: "Crisp pastry, frangipane and toasted almonds." },
-];
+  { id: "espresso", category: "coffee", name: ["Espresso", "إسبريسو"], price: 3.5, popularity: 7, desc: ["Rich and bold, from freshly ground single-origin beans.", "غنية وجريئة، من حبوب أحادية المصدر تُطحن طازجة."] },
+  { id: "americano", category: "coffee", name: ["Americano", "أمريكانو"], price: 3.75, popularity: 9, desc: ["A double shot, lengthened with hot water.", "جرعتان من الإسبريسو، مع ماء ساخن."] },
+  { id: "flat-white", category: "coffee", name: ["Flat White", "فلات وايت"], price: 4, popularity: 14, desc: ["Velvety microfoam over a double shot.", "رغوة حليب مخملية فوق جرعتين من الإسبريسو."] },
+  { id: "cappuccino", category: "coffee", name: ["Cappuccino", "كابتشينو"], price: 4.5, popularity: 12, desc: ["Silky froth and a dusting of cocoa.", "رغوة ناعمة ورشّة من الكاكاو."] },
+  { id: "cold-brew", category: "cold", name: ["Cold Brew", "كولد برو"], price: 5, popularity: 5, desc: ["Steeped for 12 hours, served over ice.", "منقوعة 12 ساعة، وتُقدَّم على الثلج."] },
+  { id: "iced-latte", category: "cold", name: ["Iced Latte", "آيس لاتيه"], price: 4.75, popularity: 7, desc: ["Espresso and cold milk, poured over ice.", "إسبريسو وحليب بارد، يُسكبان على الثلج."] },
+  { id: "iced-matcha", category: "cold", name: ["Iced Matcha Latte", "آيس ماتشا لاتيه"], price: 5.5, popularity: 4, desc: ["Ceremonial-grade matcha with oat milk.", "ماتشا فاخرة مع حليب الشوفان."] },
+  { id: "vanilla-cloud", category: "cold", name: ["Vanilla Cloud Latte", "لاتيه سحابة الفانيلا"], price: 5.5, popularity: 8, desc: ["Vanilla, espresso and cold foam.", "فانيلا وإسبريسو ورغوة باردة."] },
+  { id: "croissant", category: "pastries", name: ["Butter Croissant", "كرواسون بالزبدة"], price: 3, popularity: 12, desc: ["Flaky and golden, baked every morning.", "هشّ وذهبي، يُخبز كل صباح."] },
+  { id: "pain-au-chocolat", category: "pastries", name: ["Pain au Chocolat", "بان أو شوكولا"], price: 3.5, popularity: 8, desc: ["Two bars of dark chocolate in buttery layers.", "قطعتان من الشوكولاتة الداكنة بين طبقات الزبدة."] },
+  { id: "cinnamon-roll", category: "pastries", name: ["Cinnamon Roll", "لفائف القرفة"], price: 3.75, popularity: 7, desc: ["Soft and gooey, with cream cheese frosting.", "طرية ولذيذة، مع طبقة من كريمة الجبن."] },
+  { id: "almond-tart", category: "pastries", name: ["Almond Tart", "تارت اللوز"], price: 4.25, popularity: 4, desc: ["Crisp pastry, frangipane and toasted almonds.", "عجينة مقرمشة وكريمة اللوز ولوز محمّص."] },
+].map((item) => ({ ...item, name: pick(item.name), desc: pick(item.desc) }));
 
 const defaultSpecial = "vanilla-cloud";
 
@@ -75,13 +86,18 @@ const ordersPerHour = {
 // Mondays are quiet, Fridays are busy. Sunday first.
 const weekdayFactor = [1, 0.9, 0.95, 1, 1.02, 1.1, 1];
 
-// The name the barista calls out when the order's ready
+// The name the barista calls out when the order's ready: a mix, like the
+// customers of a real café
 const customerNames = [
-  "Alex", "Noor", "Leo", "Hana", "Omar", "Ruth", "Theo", "Iris", "Ben", "Zara",
-  "Kai", "Lena", "Felix", "Amira", "Jude", "Nina", "Owen", "Sara", "Yusuf", "Elif",
-  "Tom", "Ava", "Rami", "Clara", "Max", "Lila", "Dan", "Mei", "Hugo", "Ines",
-  "Hannah", "Marcus", "Sofia", "Daniel", "Grace", "Tariq", "Rosa", "Finn", "Layla", "Joe",
-];
+  ["Alex", "أليكس"], ["Noor", "نور"], ["Leo", "ليو"], ["Hana", "هنا"], ["Omar", "عمر"],
+  ["Ravi", "رافي"], ["Theo", "ثيو"], ["Iris", "آيريس"], ["Fatima", "فاطمة"], ["Zara", "زارا"],
+  ["Kai", "كاي"], ["Lena", "لينا"], ["Felix", "فيليكس"], ["Amira", "أميرة"], ["Arjun", "أرجون"],
+  ["Nina", "نينا"], ["Joy", "جوي"], ["Sara", "سارة"], ["Yusuf", "يوسف"], ["Elif", "إليف"],
+  ["Tom", "توم"], ["Ava", "إيفا"], ["Rami", "رامي"], ["Clara", "كلارا"], ["Anjali", "أنجالي"],
+  ["Lila", "ليلا"], ["Dan", "دان"], ["Mei", "مي"], ["Hugo", "هوغو"], ["Ines", "إينيس"],
+  ["Hannah", "هانا"], ["Marco", "ماركو"], ["Sofia", "صوفيا"], ["Daniel", "دانيال"], ["Grace", "غريس"],
+  ["Tariq", "طارق"], ["Rosa", "روزا"], ["Jomar", "جومار"], ["Layla", "ليلى"], ["Joe", "جو"],
+].map(pick);
 
 // A small seeded random number generator (mulberry32)
 function seededRandom(seed) {
@@ -152,7 +168,7 @@ function getDay(date) {
       total: items.reduce((sum, line) => sum + menuById[line.id].price * line.qty, 0),
       name: customerNames[Math.floor(random() * customerNames.length)],
       stay: random() < 0.56,
-      payment: random() < 0.86 ? "Card" : "Cash",
+      payment: random() < 0.86 ? "card" : "cash",
     };
   });
 
@@ -177,7 +193,7 @@ function summarize(orders) {
   for (const order of orders) {
     summary.sales += order.total;
     if (order.stay) summary.stayed += 1;
-    if (order.payment === "Card") summary.card += 1;
+    if (order.payment === "card") summary.card += 1;
     if (order.items.some((line) => menuById[line.id].category === "pastries")) summary.withPastry += 1;
 
     const hour = Math.floor(order.time / 60);
@@ -211,68 +227,84 @@ function getSummary(date) {
 
 // days: the weekdays each supplier delivers on, Sunday = 0
 const suppliers = {
-  beans: { name: "Origin Green Coffee", days: [2] },
-  dairy: { name: "Hill Farm Dairy", days: [1, 3, 5] },
-  plant: { name: "Greenway Wholesale", days: [2, 4] },
-  bakery: { name: "Old Town Wholesale", days: [1, 4] },
-  packaging: { name: "PackRight", days: [3] },
+  beans: { name: ["Origin Green Coffee", "أوريجن للبن الأخضر"], days: [2] },
+  dairy: { name: ["Hill Farm Dairy", "ألبان مزرعة التل"], days: [1, 3, 5] },
+  plant: { name: ["Greenway Wholesale", "غرين واي للجملة"], days: [2, 4] },
+  bakery: { name: ["Old Town Wholesale", "جملة البلدة القديمة"], days: [1, 4] },
+  packaging: { name: ["PackRight", "باك رايت"], days: [3] },
 };
+for (const supplier of Object.values(suppliers)) supplier.name = pick(supplier.name);
 
 // level and full are in the item's unit; perDay is how much a normal day uses
+const units = {
+  kg: ["kg", "كغ"],
+  litres: ["litres", "لتر"],
+  cartons: ["cartons", "علبة"],
+  batons: ["batons", "قطعة"],
+  cups: ["cups", "كوب"],
+  lids: ["lids", "غطاء"],
+  bags: ["bags", "كيس"],
+};
+
 const stockGroups = [
   {
-    name: "Coffee beans",
-    note: "Green beans, roasted here every Monday.",
+    name: ["Coffee beans", "حبوب القهوة"],
+    note: ["Green beans, roasted here every Monday.", "حبوب خضراء نحمّصها هنا كل اثنين."],
     items: [
-      { id: "beans-ethiopia", name: "Ethiopia, Yirgacheffe", supplier: "beans", unit: "kg", level: 9.5, full: 20, perDay: 1.1 },
-      { id: "beans-colombia", name: "Colombia, Huila", supplier: "beans", unit: "kg", level: 2.6, full: 20, perDay: 1.3 },
-      { id: "beans-guatemala", name: "Guatemala, Antigua", supplier: "beans", unit: "kg", level: 6.8, full: 20, perDay: 0.9 },
+      { id: "beans-ethiopia", name: ["Ethiopia, Yirgacheffe", "إثيوبيا، يرغاشيفي"], supplier: "beans", unit: "kg", level: 9.5, full: 20, perDay: 1.1 },
+      { id: "beans-colombia", name: ["Colombia, Huila", "كولومبيا، ويلا"], supplier: "beans", unit: "kg", level: 2.6, full: 20, perDay: 1.3 },
+      { id: "beans-guatemala", name: ["Guatemala, Antigua", "غواتيمالا، أنتيغوا"], supplier: "beans", unit: "kg", level: 6.8, full: 20, perDay: 0.9 },
     ],
   },
   {
-    name: "Milk",
-    note: "Oat, almond and soy cost the customer nothing extra.",
+    name: ["Milk", "الحليب"],
+    note: ["Oat, almond and soy cost the customer nothing extra.", "الشوفان واللوز والصويا دون أي تكلفة إضافية على الزبون."],
     items: [
-      { id: "milk-whole", name: "Whole milk", supplier: "dairy", unit: "litres", level: 61, full: 80, perDay: 14 },
-      { id: "milk-oat", name: "Oat milk", supplier: "plant", unit: "cartons", level: 7, full: 36, perDay: 5 },
-      { id: "milk-almond", name: "Almond milk", supplier: "plant", unit: "cartons", level: 9, full: 12, perDay: 1.2 },
-      { id: "milk-soy", name: "Soy milk", supplier: "plant", unit: "cartons", level: 5, full: 12, perDay: 0.8 },
+      { id: "milk-whole", name: ["Whole milk", "حليب كامل الدسم"], supplier: "dairy", unit: "litres", level: 61, full: 80, perDay: 14 },
+      { id: "milk-oat", name: ["Oat milk", "حليب الشوفان"], supplier: "plant", unit: "cartons", level: 7, full: 36, perDay: 5 },
+      { id: "milk-almond", name: ["Almond milk", "حليب اللوز"], supplier: "plant", unit: "cartons", level: 9, full: 12, perDay: 1.2 },
+      { id: "milk-soy", name: ["Soy milk", "حليب الصويا"], supplier: "plant", unit: "cartons", level: 5, full: 12, perDay: 0.8 },
     ],
   },
   {
-    name: "Baking",
-    note: "Priya bakes from 5am, so pastries are out of the oven by opening.",
+    name: ["Baking", "الخَبز"],
+    note: ["Priya bakes from 5am, so pastries are out of the oven by opening.", "تبدأ بريا الخَبز من الخامسة صباحاً، فتخرج المعجنات من الفرن قبل أن نفتح."],
     items: [
-      { id: "flour", name: "Bread flour", supplier: "bakery", unit: "kg", level: 22, full: 50, perDay: 3.5 },
-      { id: "butter", name: "Butter", supplier: "dairy", unit: "kg", level: 9, full: 24, perDay: 2.6 },
-      { id: "chocolate", name: "Dark chocolate batons", supplier: "bakery", unit: "batons", level: 340, full: 600, perDay: 30 },
-      { id: "almonds", name: "Flaked almonds", supplier: "bakery", unit: "kg", level: 3.1, full: 5, perDay: 0.3 },
+      { id: "flour", name: ["Bread flour", "دقيق الخبز"], supplier: "bakery", unit: "kg", level: 22, full: 50, perDay: 3.5 },
+      { id: "butter", name: ["Butter", "زبدة"], supplier: "dairy", unit: "kg", level: 9, full: 24, perDay: 2.6 },
+      { id: "chocolate", name: ["Dark chocolate batons", "أصابع الشوكولاتة الداكنة"], supplier: "bakery", unit: "batons", level: 340, full: 600, perDay: 30 },
+      { id: "almonds", name: ["Flaked almonds", "لوز مقطّع"], supplier: "bakery", unit: "kg", level: 3.1, full: 5, perDay: 0.3 },
     ],
   },
   {
-    name: "Cups and takeaway",
-    note: "Everything here is compostable.",
+    name: ["Cups and takeaway", "الأكواب والطلبات الخارجية"],
+    note: ["Everything here is compostable.", "كل ما هنا قابل للتحلّل."],
     items: [
-      { id: "cups-8", name: "8oz cups", supplier: "packaging", unit: "cups", level: 640, full: 1500, perDay: 70 },
-      { id: "cups-12", name: "12oz cups", supplier: "packaging", unit: "cups", level: 180, full: 1500, perDay: 85 },
-      { id: "lids", name: "Lids", supplier: "packaging", unit: "lids", level: 1240, full: 3000, perDay: 150 },
-      { id: "bags", name: "Paper bags", supplier: "packaging", unit: "bags", level: 400, full: 1000, perDay: 45 },
+      { id: "cups-8", name: ["8oz cups", "أكواب 8 أونصات"], supplier: "packaging", unit: "cups", level: 640, full: 1500, perDay: 70 },
+      { id: "cups-12", name: ["12oz cups", "أكواب 12 أونصة"], supplier: "packaging", unit: "cups", level: 180, full: 1500, perDay: 85 },
+      { id: "lids", name: ["Lids", "أغطية"], supplier: "packaging", unit: "lids", level: 1240, full: 3000, perDay: 150 },
+      { id: "bags", name: ["Paper bags", "أكياس ورقية"], supplier: "packaging", unit: "bags", level: 400, full: 1000, perDay: 45 },
     ],
   },
-];
+].map((group) => ({
+  name: pick(group.name),
+  note: pick(group.note),
+  items: group.items.map((item) => ({ ...item, name: pick(item.name), unit: pick(units[item.unit]) })),
+}));
 
 /* ---------- The team and this week's rota ---------- */
 
-// One entry per day, Monday first: [start, end] in hours, or null for a day off
+// One entry per day, Monday first: [start, end] in hours, or null for a day off.
+// Nobody here is "the owner": the shift lead opens up on weekdays.
 const team = [
-  { name: "Logan", role: "Owner", shifts: [[6.5, 14.5], [6.5, 14.5], null, [6.5, 14.5], [6.5, 14.5], null, [8.5, 15]] },
-  { name: "Priya", role: "Baker", shifts: [[5, 12], [5, 12], null, [5, 12], [5, 12], [5.5, 12], [6.5, 12]] },
-  { name: "Maya", role: "Head barista", shifts: [[13, 21.5], [13, 21.5], [13, 21.5], [13, 21.5], null, null, [13, 19.5]] },
-  { name: "Sam", role: "Barista", shifts: [[6.5, 14.5], null, [6.5, 14.5], [6.5, 14.5], [13, 21.5], [13, 21.5], null] },
-  { name: "Elena", role: "Front of house", shifts: [[13, 21.5], [6.5, 14.5], [6.5, 14.5], null, [6.5, 14.5], [13, 21.5], null] },
-  { name: "Jonah", role: "Barista", shifts: [null, [13, 21.5], [13, 21.5], [13, 21.5], [13, 21.5], [7.5, 15], null] },
-  { name: "Ruby", role: "Weekend barista", shifts: [null, null, null, null, null, [7.5, 15], [8.5, 15]] },
-];
+  { name: ["Omar", "عمر"], role: ["Shift lead", "مشرف الوردية"], shifts: [[6.5, 14.5], [6.5, 14.5], null, [6.5, 14.5], [6.5, 14.5], null, [8.5, 15]] },
+  { name: ["Priya", "بريا"], role: ["Baker", "خبّازة"], shifts: [[5, 12], [5, 12], null, [5, 12], [5, 12], [5.5, 12], [6.5, 12]] },
+  { name: ["Maya", "مايا"], role: ["Head barista", "رئيسة الباريستا"], shifts: [[13, 21.5], [13, 21.5], [13, 21.5], [13, 21.5], null, null, [13, 19.5]] },
+  { name: ["Joel", "جويل"], role: ["Barista", "باريستا"], shifts: [[6.5, 14.5], null, [6.5, 14.5], [6.5, 14.5], [13, 21.5], [13, 21.5], null] },
+  { name: ["Elena", "إيلينا"], role: ["Front of house", "استقبال الزبائن"], shifts: [[13, 21.5], [6.5, 14.5], [6.5, 14.5], null, [6.5, 14.5], [13, 21.5], null] },
+  { name: ["Aisha", "عائشة"], role: ["Barista", "باريستا"], shifts: [null, [13, 21.5], [13, 21.5], [13, 21.5], [13, 21.5], [7.5, 15], null] },
+  { name: ["Ruby", "روبي"], role: ["Weekend barista", "باريستا نهاية الأسبوع"], shifts: [null, null, null, null, null, [7.5, 15], [8.5, 15]] },
+].map((person) => ({ ...person, name: pick(person.name), role: pick(person.role) }));
 
 /* ---------- Reviews ---------- */
 
@@ -281,75 +313,99 @@ const reviewCounts = { 5: 181, 4: 23, 3: 6, 2: 3, 1: 1 };
 
 const reviews = [
   {
-    id: "hannah",
-    name: "Hannah",
+    id: "hana",
+    name: ["Hana", "هنا"],
     daysAgo: 0,
     rating: 5,
-    source: "Google",
-    text: "Came in for a quick coffee and stayed two hours with my book. The cinnamon roll was still warm. Lovely, unhurried place.",
-    reply: "",
+    source: "google",
+    text: [
+      "Came in for a quick coffee and stayed two hours with my book. The cinnamon roll was still warm. Lovely, unhurried place.",
+      "دخلت لقهوة سريعة وبقيت ساعتين مع كتابي. لفائف القرفة كانت ما تزال دافئة. مكان جميل لا يستعجلك فيه أحد.",
+    ],
+    reply: ["", ""],
   },
   {
-    id: "marcus",
-    name: "Marcus",
+    id: "ravi",
+    name: ["Ravi", "رافي"],
     daysAgo: 1,
     rating: 3,
-    source: "Google",
-    text: "Great coffee, but on Saturday morning there wasn't a free table and the queue went out the door. A few more seats would help.",
-    reply: "",
+    source: "google",
+    text: [
+      "Great coffee, but on Saturday morning there wasn't a free table and the queue went out the door. A few more seats would help.",
+      "القهوة رائعة، لكن صباح السبت لم نجد طاولة فارغة وامتد الطابور إلى خارج الباب. بعض المقاعد الإضافية ستحل المشكلة.",
+    ],
+    reply: ["", ""],
   },
   {
     id: "alex",
-    name: "Alex",
+    name: ["Alex", "أليكس"],
     daysAgo: 3,
     rating: 5,
-    source: "Google",
-    text: "Best espresso I've had outside of Italy, and nobody minds if you stay all afternoon.",
-    reply: "Thank you, Alex! Your table by the window is always waiting.",
+    source: "google",
+    text: [
+      "Best espresso I've had outside of Italy, and nobody minds if you stay all afternoon.",
+      "أفضل إسبريسو تذوقته خارج إيطاليا، ولا أحد يمانع إن بقيت طوال العصر.",
+    ],
+    reply: ["Thank you, Alex! Your table by the window is always waiting.", "شكراً لك يا أليكس! طاولتك بجانب النافذة بانتظارك دائماً."],
   },
   {
-    id: "daniel",
-    name: "Daniel",
+    id: "faisal",
+    name: ["Faisal", "فيصل"],
     daysAgo: 4,
     rating: 2,
-    source: "Google",
-    text: "Waited nearly 15 minutes for a flat white at 8am on a weekday. It tasted great, but I missed my train.",
-    reply: "",
+    source: "google",
+    text: [
+      "Waited nearly 15 minutes for a flat white at 8am on a weekday. It tasted great, but I missed my train.",
+      "انتظرت قرابة 15 دقيقة لكوب فلات وايت الساعة 8 صباحاً في يوم عمل. طعمه رائع، لكن فاتني القطار.",
+    ],
+    reply: ["", ""],
   },
   {
     id: "sofia",
-    name: "Sofia",
+    name: ["Sofia", "صوفيا"],
     daysAgo: 6,
     rating: 5,
-    source: "Comment card",
-    text: "Thank you for not charging extra for oat milk! Small thing, big difference.",
-    reply: "It's how it should be. Thanks for noticing, Sofia.",
+    source: "card",
+    text: [
+      "Thank you for not charging extra for oat milk! Small thing, big difference.",
+      "شكراً لأنكم لا تأخذون مبلغاً إضافياً على حليب الشوفان! أمر بسيط، لكن فرقه كبير.",
+    ],
+    reply: ["It's how it should be. Thanks for noticing, Sofia.", "هكذا يجب أن يكون. شكراً لملاحظتك يا صوفيا."],
   },
   {
-    id: "tom",
-    name: "Tom",
+    id: "joy",
+    name: ["Joy", "جوي"],
     daysAgo: 8,
     rating: 4,
-    source: "Google",
-    text: "Lovely flat white and the almond tart is excellent. The wifi was slow when it got busy, though.",
-    reply: "Thanks Tom, we've just upgraded it. Let us know if it's better!",
+    source: "google",
+    text: [
+      "Lovely flat white and the almond tart is excellent. The wifi was slow when it got busy, though.",
+      "فلات وايت لذيذ وتارت اللوز ممتاز. لكن الواي فاي كان بطيئاً وقت الزحمة.",
+    ],
+    reply: ["Thanks Joy, we've just upgraded it. Let us know if it's better!", "شكراً يا جوي، حدّثناه للتو. أخبرينا إن صار أفضل!"],
   },
   {
     id: "mei",
-    name: "Mei",
+    name: ["Mei", "مي"],
     daysAgo: 11,
     rating: 5,
-    source: "Google",
-    text: "The staff remembered my order on my second visit. That's when I knew this would be my café.",
-    reply: "That'll be Maya. See you soon, Mei!",
+    source: "google",
+    text: [
+      "The staff remembered my order on my second visit. That's when I knew this would be my café.",
+      "تذكّر الموظفون طلبي في زيارتي الثانية. حينها عرفت أن هذا سيكون مقهاي.",
+    ],
+    reply: ["That'll be Maya. See you soon, Mei!", "هذه مايا بلا شك. نراكِ قريباً يا مي!"],
   },
   {
-    id: "owen",
-    name: "Owen",
+    id: "tariq",
+    name: ["Tariq", "طارق"],
     daysAgo: 13,
     rating: 5,
-    source: "Comment card",
-    text: "Best iced matcha latte in town. Please never take it off the menu.",
-    reply: "Promise. It's staying.",
+    source: "card",
+    text: [
+      "Best iced matcha latte in town. Please never take it off the menu.",
+      "أفضل آيس ماتشا لاتيه في المدينة. أرجوكم لا تحذفوه من القائمة أبداً.",
+    ],
+    reply: ["Promise. It's staying.", "وعد. سيبقى."],
   },
-];
+].map((review) => ({ ...review, name: pick(review.name), text: pick(review.text), reply: pick(review.reply) }));

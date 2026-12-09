@@ -1,11 +1,20 @@
-/* Logan'sCafe dashboard: script.js
+/* Crema dashboard: script.js
    Plain JavaScript, no libraries. Builds each view from the demo data in
-   data.js, keeps the live parts moving (the clock and the order queue) and
-   remembers Logan's changes in this browser. */
+   data.js, keeps the live parts moving (the clock and the order queue),
+   switches between light and dark, and remembers the changes made here in
+   this browser. The same file runs the Arabic page and the English one: the
+   words below come in both languages, and data.js has already picked the
+   right names. Anyone who has asked their device for less motion gets all of
+   it without the movement. */
 
 /* ---------- Small helpers ---------- */
 
 const $ = (selector, root = document) => root.querySelector(selector);
+const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
+const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+// A Material Symbols icon: the word is drawn as a picture by the icon font
+const icon = (name, className = "") => `<span class="i ${className}" aria-hidden="true">${name}</span>`;
 
 function setText(selector, text) {
   const element = $(selector);
@@ -18,38 +27,70 @@ const escapeHTML = (text) =>
     (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character]
   );
 
-/* ---------- Formatting ---------- */
+/* ---------- Numbers, money and counting ---------- */
 
-const weekdays = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-const months = [
-  "January", "February", "March", "April", "May", "June",
-  "July", "August", "September", "October", "November", "December",
-];
-
-const money = (value) =>
-  "$" + value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const wholeMoney = (value) => "$" + Math.round(value).toLocaleString("en-US");
 const count = (value) => Math.round(value).toLocaleString("en-US");
 const amount = (value) => value.toLocaleString("en-US", { maximumFractionDigits: 1 });
-const plural = (n, word, many = `${word}s`) => `${count(n)} ${n === 1 ? word : many}`;
+const comma = AR ? "، " : ", ";
+// prices in dollars and cents; totals are rounded to whole dollars
+const money = (value) => "$" + value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const wholeMoney = (value) => "$" + count(value);
 
+// The nouns that get counted. Arabic has its own forms for one, two, three to
+// ten, and eleven and up (Intl.PluralRules says which one a number needs)
+const nouns = {
+  order: { en: ["order", "orders"], ar: { one: "طلب واحد", two: "طلبان", few: "طلبات", many: "طلباً", other: "طلب" } },
+  day: { en: ["day", "days"], ar: { one: "يوم واحد", two: "يومان", few: "أيام", many: "يوماً", other: "يوم" } },
+  dayFor: { en: ["day", "days"], ar: { one: "يوماً واحداً", two: "يومين", few: "أيام", many: "يوماً", other: "يوم" } },
+  person: { en: ["person", "people"], ar: { one: "شخص واحد", two: "شخصان", few: "أشخاص", many: "شخصاً", other: "شخص" } },
+  item: { en: ["thing", "things"], ar: { one: "صنف واحد", two: "صنفان", few: "أصناف", many: "صنفاً", other: "صنف" } },
+  review: { en: ["review", "reviews"], ar: { one: "تقييم واحد", two: "تقييمان", few: "تقييمات", many: "تقييماً", other: "تقييم" } },
+  star: { en: ["star", "stars"], ar: { one: "نجمة واحدة", two: "نجمتان", few: "نجوم", many: "نجمة", other: "نجمة" } },
+  minute: { en: ["min", "min"], ar: { one: "دقيقة", two: "دقيقتان", few: "دقائق", many: "دقيقة", other: "دقيقة" } },
+};
+
+const arabicPlural = new Intl.PluralRules("ar");
+
+function plural(n, noun) {
+  const forms = nouns[noun];
+  if (!AR) return `${count(n)} ${n === 1 ? forms.en[0] : forms.en[1]}`;
+  const kind = arabicPlural.select(Math.round(n));
+  if (kind === "one" || kind === "two") return forms.ar[kind];
+  return `${count(n)} ${forms.ar[kind] ?? forms.ar.other}`;
+}
+
+/* ---------- Days, dates and times ---------- */
+
+const weekdays = AR
+  ? ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"]
+  : ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const weekdaysShort = AR
+  ? ["أحد", "اثنين", "ثلاثاء", "أربعاء", "خميس", "جمعة", "سبت"]
+  : ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const months = AR
+  ? ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"]
+  : ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+// 8 -> "8am" or "8 ص"
 function hourLabel(hour) {
   const h = ((hour % 24) + 24) % 24;
-  if (h === 0) return "12am";
-  if (h === 12) return "12pm";
-  return h < 12 ? `${h}am` : `${h - 12}pm`;
+  const twelve = h % 12 === 0 ? 12 : h % 12;
+  if (AR) return `${twelve} ${h < 12 ? "ص" : "م"}`;
+  return `${twelve}${h < 12 ? "am" : "pm"}`;
 }
 
-// 8 -> "8–9am", 11 -> "11am–12pm"
+// 8 -> "8–9am" or "8–9 ص"; 11 -> "11am–12pm"
 function hourRange(hour) {
   const [from, to] = [hourLabel(hour), hourLabel(hour + 1)];
-  return from.slice(-2) === to.slice(-2) ? `${from.slice(0, -2)}–${to}` : `${from}–${to}`;
+  // the last two characters are "am"/"pm", or " ص"/" م"
+  return from.slice(-2) === to.slice(-2) ? `${from.slice(0, -2).trim()}–${to}` : `${from}–${to}`;
 }
 
-// Minutes after midnight -> "8:05am"
+// Minutes after midnight -> "8:05am" or "8:05 ص"
 function timeLabel(minutes) {
   const mins = String(Math.floor(minutes % 60)).padStart(2, "0");
-  return hourLabel(Math.floor(minutes / 60)).replace(/(am|pm)$/, `:${mins}$1`);
+  const label = hourLabel(Math.floor(minutes / 60));
+  return AR ? label.replace(" ", `:${mins} `) : label.replace(/(am|pm)$/, `:${mins}$1`);
 }
 
 // 6.5 -> "6:30am", 14 -> "2pm"
@@ -57,23 +98,42 @@ const shiftTime = (hours) => (hours % 1 ? timeLabel(hours * 60) : hourLabel(hour
 const shiftLabel = ([start, end]) => `${shiftTime(start)} – ${shiftTime(end)}`;
 
 const longDate = (date) => `${weekdays[date.getDay()]} ${date.getDate()} ${months[date.getMonth()]}`;
-const shortDate = (date) => `${date.getDate()} ${months[date.getMonth()].slice(0, 3)}`;
-const dayAndDate = (date) => `${weekdays[date.getDay()].slice(0, 3)} ${date.getDate()}`;
+const shortDate = (date) => `${date.getDate()} ${AR ? months[date.getMonth()] : months[date.getMonth()].slice(0, 3)}`;
+const dayAndDate = (date) => `${weekdaysShort[date.getDay()]} ${date.getDate()}`;
 const minutesNow = (date = new Date()) => date.getHours() * 60 + date.getMinutes() + date.getSeconds() / 60;
 
 function daysAgoText(days) {
+  if (AR) {
+    if (days === 0) return "اليوم";
+    if (days === 1) return "أمس";
+    if (days === 2) return "قبل يومين";
+    return `قبل ${plural(days, "day")}`;
+  }
   if (days === 0) return "today";
   if (days === 1) return "yesterday";
   return `${days} days ago`;
 }
 
-// ["Mondays", "Wednesdays", "Fridays"] -> "Mondays, Wednesdays and Fridays"
+// ["Sundays", "Tuesdays"] -> "Sundays and Tuesdays"; in Arabic "الأحد والثلاثاء"
 function listText(words) {
+  if (AR) return words.join(" و");
   return words.length > 1 ? `${words.slice(0, -1).join(", ")} and ${words.at(-1)}` : words[0];
 }
 
 function stars(rating) {
-  return `<span class="stars" role="img" aria-label="${rating} out of 5 stars"><span>${"★".repeat(rating)}</span>${"★".repeat(5 - rating)}</span>`;
+  const all = [1, 2, 3, 4, 5].map((n) => icon("star", n <= rating ? "is-lit" : "")).join("");
+  const label = AR ? `${rating} من 5` : `${rating} out of 5 stars`;
+  return `<span class="stars" role="img" aria-label="${label}">${all}</span>`;
+}
+
+// Puts a title in place word by word, so each word can rise into view
+function riseText(element, text) {
+  if (!element || element.dataset.text === text) return;
+  element.dataset.text = text;
+  element.innerHTML = text
+    .split(" ")
+    .map((word, i) => `<span class="word"><span style="--i: ${i}">${escapeHTML(word)}</span></span>`)
+    .join(" ");
 }
 
 const legendHTML = (entries) =>
@@ -84,9 +144,277 @@ const legendHTML = (entries) =>
     )
     .join("");
 
-/* ---------- Logan's changes, kept in this browser ---------- */
+/* ---------- The words the script writes, in both languages ---------- */
 
-const storageKey = "logans-cafe-dashboard";
+const words = AR
+  ? {
+      appName: "لوحة كريما",
+      views: { today: "اليوم", orders: "الطلبات", sales: "المبيعات", menu: "القائمة", stock: "المخزون", rota: "المناوبات", reviews: "التقييمات" },
+      counted: { orders: "قيد التحضير", stock: "للطلب", reviews: "بانتظار الرد" },
+      toDark: "التبديل إلى الوضع الداكن",
+      toLight: "التبديل إلى الوضع الفاتح",
+      openUntil: (t) => `مفتوح الآن · حتى ${t}`,
+      opensAt: (t) => `مغلق الآن · نفتح الساعة ${t}`,
+      opensTomorrow: (t) => `مغلق الآن · نفتح غداً الساعة ${t}`,
+      up: "زيادة",
+      down: "نقص",
+      deltaUp: (p, against) => `أكثر بـ${p}% من ${against}`,
+      deltaDown: (p, against) => `أقل بـ${p}% من ${against}`,
+      level: (against) => `مثل ${against}`,
+      greeting: (hour) => (hour < 5 ? "أهلاً" : hour < 12 ? "صباح الخير" : "مساء الخير"),
+      lastDay: (day) => `${day} الماضي`,
+      dayBefore: (day) => `${day} الذي سبقه`,
+      intro: {
+        open: (day, against) => `إليك كيف يسير يوم ${day} حتى الآن، مقارنةً ب${against} في الوقت نفسه.`,
+        closed: (hour, against) => `أغلقنا الساعة ${hour}. إليك كيف كان اليوم، مقارنةً ب${against}.`,
+        before: (hour, against) => `نفتح الساعة ${hour}. إليك كيف كان يوم أمس، مقارنةً ب${against}.`,
+      },
+      salesLabel: { open: "المبيعات حتى الآن", closed: "مبيعات اليوم", before: "مبيعات الأمس" },
+      orders: "الطلبات",
+      average: "متوسط الطلب",
+      busiest: "أكثر ساعة ازدحاماً",
+      noOrdersYet: "لا طلبات بعد",
+      today: "اليوم",
+      yesterday: "أمس",
+      hourlySubOpen: (against) => `اليوم حتى الآن، مقارنةً ب${against} كاملاً`,
+      hourlySub: (name, against) => `${name}، مقارنةً ب${against}`,
+      hour: "الساعة",
+      hourlyDescription: (name, against) => `المبيعات في كل ساعة ${name}، مقارنةً ب${against}.`,
+      topSub: (name) => `${name}، حسب عدد ما بيع`,
+      sold: (n) => `${count(n)}`,
+      nothingSold: "لم يُبع شيء بعد.",
+      startsAt: (t) => `تبدأ المناوبة ${t}`,
+      finished: "انتهت المناوبة",
+      workingNow: "في المناوبة الآن",
+      workingSub: (n) => `${plural(n, "person")} في المناوبة الآن`,
+      rotaSub: (n) => `${plural(n, "person")} على جدول اليوم`,
+      toOrderSub: (n) => `${plural(n, "item")} للطلب`,
+      nothingToOrder: "لا شيء للطلب",
+      allLasts: "كل شيء يكفي أربعة أيام أخرى على الأقل.",
+      daysLeft: (n) => `يكفي ${plural(n, "dayFor")} تقريباً`,
+      reviewsWaiting: (n) => `<strong>${plural(n, "review")}</strong> بانتظار الرد`,
+      reply: "الرد عليها",
+      allReplied: "لكل تقييم رد.",
+      seeReviews: "عرض التقييمات",
+      orderFor: (n, name) => `<strong class="queue-number">#${n}</strong> لـ${escapeHTML(name)}`,
+      eatIn: "محلي",
+      takeaway: "سفري",
+      card: "بطاقة",
+      cash: "نقداً",
+      statusNames: { new: "جديد", making: "قيد التحضير", ready: "جاهز", collected: "تم الاستلام" },
+      nextStep: { new: "ابدأ", making: "جاهز", ready: "استُلم" },
+      orderNumber: (n) => `، الطلب ${n}`,
+      justNow: "الآن",
+      queueSub: (n, wait) => `${plural(n, "order")} قيد التحضير${wait ? `، وأطول انتظار ${plural(wait, "minute")}` : ""}`,
+      nothingWaiting: "لا شيء بالانتظار",
+      queueEmpty: {
+        open: "لا شيء متأخر. تظهر الطلبات الجديدة هنا فور وصولها.",
+        closed: "أغلقنا لهذه الليلة، وتم استلام كل الطلبات.",
+        before: (hour) => `نفتح الساعة ${hour}. تظهر الطلبات الجديدة هنا فور وصولها.`,
+      },
+      ordersYesterdayIntro: (hour) => `لا شيء اليوم بعد، فنحن نفتح الساعة ${hour}. هذه طلبات الأمس.`,
+      ordersIntro: "كل ما مرّ على الصندوق اليوم، الأحدث أولاً.",
+      ordersHeading: { today: "طلبات اليوم", yesterday: "طلبات الأمس" },
+      ordersSummary: (n, sales, stayed) => `${plural(n, "order")} بمبيعات ${sales}، و${stayed}% منها في المقهى.`,
+      salesAgainst: (n) => `الأيام الـ${n} التي سبقتها`,
+      dateRange: (a, b) => `من ${a} إلى ${b}`,
+      sales: "المبيعات",
+      bestDay: "أفضل يوم",
+      date: "التاريخ",
+      salesDescription: (n) => `المبيعات في كل يوم من آخر ${plural(n, "day")}.`,
+      ofSales: "من المبيعات",
+      habits: ["جلسوا في المقهى", "دفعوا بالبطاقة", "أخذوا معجنات معها"],
+      habitOf: (n, total) => `${count(n)} من ${plural(total, "order")}`,
+      weekdayName: (day) => `أيام ${day}`,
+      heatCaption: "متوسط الطلبات في كل ساعة، حسب أيام الأسبوع",
+      heatFormat: (value) => `${plural(Math.max(1, Math.round(value)), "order")}`,
+      currencyField: "$",
+      priceLabel: (name) => `سعر ${name} بالدولار`,
+      specialNote: "مميّز اليوم. ",
+      onMenu: "في القائمة",
+      soldOut: "نفد",
+      onMenuLabel: (name) => `${name} في القائمة`,
+      makeSpecial: (name) => `اجعل ${name} مميّز اليوم`,
+      special: "مميّز اليوم",
+      soldWhen: (n, when) => `بيع منه ${count(n)} ${when}`,
+      noneWhen: (when) => `لم يُبع منه شيء ${when}`,
+      priceRange: "يجب أن يكون السعر بين $0.50 و$20.",
+      priceNow: (name, price) => `سعر ${name} الآن ${price}`,
+      backOn: (name) => `عاد ${name} إلى القائمة.`,
+      markedOut: (name) => `${name}: نفدت الكمية.`,
+      specialNow: (name) => `صار ${name} مميّز اليوم.`,
+      menuReset: "عادت القائمة والأسعار كما كانت.",
+      stockIntro: (n) => `${plural(n, "item")} للطلب. وكل ما عداها يكفي أربعة أيام أخرى على الأقل.`,
+      stockNone: "لا شيء للطلب الآن. كل شيء يكفي أربعة أيام أخرى على الأقل.",
+      stockLabels: { ok: "متوفر", low: "أوشك على النفاد", critical: "اطلبه اليوم", ordered: "تم الطلب" },
+      arrives: (day) => `يصل يوم ${day}`,
+      undo: "تراجع",
+      markOrdered: "سجّل الطلب",
+      delivers: (supplier, days) => `${supplier}، يورّد أيام ${days}`,
+      deliveryDay: (day) => day,
+      levelText: (level, full, unit, left) => `${level} من ${full} ${unit}، ${left}`,
+      orderedFrom: (item, supplier) => `طُلب ${item} من ${supplier}.`,
+      weekOf: (date) => `أسبوع ${date}`,
+      rotaWeekSub: (hours, n) => `${hours} ساعة لـ${plural(n, "person")}. اليوم مظلّل.`,
+      name: "الاسم",
+      hours: "الساعات",
+      off: "إجازة",
+      peopleIn: "عدد الحاضرين",
+      todayHidden: "، اليوم",
+      outOf: (n) => `من 5، بناءً على ${plural(n, "review")}`,
+      needsReply: "بانتظار الرد",
+      needsReplyCount: (n) => `بانتظار الرد (${n})`,
+      replyTo: (name) => `ردّك على ${name}`,
+      replyPlaceholder: "اكتب رد المقهى",
+      postReply: "انشر الرد",
+      cancel: "إلغاء",
+      yourReply: "ردّك",
+      editReply: "عدّل الرد",
+      toName: (name) => ` على ${name}`,
+      replyButton: (name) => `ردّ على ${name}`,
+      sources: { google: "Google", card: "بطاقة ملاحظات" },
+      reviewMeta: (name, source, when) => `<strong>${escapeHTML(name)}</strong> على ${source}، ${when}`,
+      replyPosted: "نُشر الرد. في هذا العرض التجريبي يبقى في متصفحك فقط.",
+      replyRemoved: "حُذف الرد.",
+      showChart: "اعرضه رسماً",
+      showTable: "اعرضه جدولاً",
+    }
+  : {
+      appName: "Crema dashboard",
+      views: { today: "Today", orders: "Orders", sales: "Sales", menu: "Menu", stock: "Stock", rota: "Rota", reviews: "Reviews" },
+      counted: { orders: "in progress", stock: "to order", reviews: "waiting for a reply" },
+      toDark: "Switch to the dark theme",
+      toLight: "Switch to the light theme",
+      openUntil: (t) => `Open now · until ${t}`,
+      opensAt: (t) => `Closed now · opens at ${t}`,
+      opensTomorrow: (t) => `Closed now · opens tomorrow at ${t}`,
+      up: "Up",
+      down: "Down",
+      deltaUp: (p, against) => `${p}% on ${against}`,
+      deltaDown: (p, against) => `${p}% on ${against}`,
+      level: (against) => `Level with ${against}`,
+      greeting: (hour) => (hour < 5 ? "Hello" : hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening"),
+      lastDay: (day) => `last ${day}`,
+      dayBefore: (day) => `the ${day} before`,
+      intro: {
+        open: (day, against) => `Here's how ${day} is going so far, next to ${against} at the same time.`,
+        closed: (hour, against) => `We closed at ${hour}. Here's how today went, next to ${against}.`,
+        before: (hour, against) => `We open at ${hour}. Here's how yesterday went, next to ${against}.`,
+      },
+      salesLabel: { open: "Sales so far", closed: "Sales today", before: "Sales yesterday" },
+      orders: "Orders",
+      average: "Average order",
+      busiest: "Busiest hour",
+      noOrdersYet: "No orders yet",
+      today: "Today",
+      yesterday: "Yesterday",
+      hourlySubOpen: (against) => `Today so far, next to the whole of ${against}`,
+      hourlySub: (name, against) => `${name}, next to ${against}`,
+      hour: "Hour",
+      hourlyDescription: (name, against) => `Sales in each hour ${name.toLowerCase()}, next to ${against}.`,
+      topSub: (name) => `${name}, by number sold`,
+      sold: (n) => `${count(n)} sold`,
+      nothingSold: "Nothing sold yet.",
+      startsAt: (t) => `Starts at ${t}`,
+      finished: "Finished",
+      workingNow: "Working now",
+      workingSub: (n) => `${plural(n, "person")} working now`,
+      rotaSub: (n) => `${plural(n, "person")} on the rota`,
+      toOrderSub: (n) => `${plural(n, "item")} to order`,
+      nothingToOrder: "Nothing to order",
+      allLasts: "Everything will last at least four more days.",
+      daysLeft: (n) => `about ${plural(n, "day")} left`,
+      reviewsWaiting: (n) => `<strong>${plural(n, "review")}</strong> waiting for a reply`,
+      reply: "Reply",
+      allReplied: "Every review has a reply.",
+      seeReviews: "See the reviews",
+      orderFor: (n, name) => `<strong class="queue-number">#${n}</strong> for ${escapeHTML(name)}`,
+      eatIn: "Eat in",
+      takeaway: "Takeaway",
+      card: "Card",
+      cash: "Cash",
+      statusNames: { new: "New", making: "Making", ready: "Ready", collected: "Collected" },
+      nextStep: { new: "Start", making: "Ready", ready: "Collected" },
+      orderNumber: (n) => `, order ${n}`,
+      justNow: "just now",
+      queueSub: (n, wait) => `${plural(n, "order")} in progress${wait ? `, longest wait ${wait} min` : ""}`,
+      nothingWaiting: "Nothing waiting",
+      queueEmpty: {
+        open: "All caught up. New orders show up here as they come in.",
+        closed: "Closed for the night, and every order's been collected.",
+        before: (hour) => `We open at ${hour}. New orders show up here as they come in.`,
+      },
+      ordersYesterdayIntro: (hour) => `Nothing yet today, as we open at ${hour}. These are yesterday's orders.`,
+      ordersIntro: "Everything that's come through the till today, newest first.",
+      ordersHeading: { today: "Today's orders", yesterday: "Yesterday's orders" },
+      ordersSummary: (n, sales, stayed) => `${plural(n, "order")}, ${sales} in sales. ${stayed}% stayed to eat in.`,
+      salesAgainst: (n) => `the ${n} days before`,
+      dateRange: (a, b) => `${a} to ${b}`,
+      sales: "Sales",
+      bestDay: "Best day",
+      date: "Day",
+      salesDescription: (n) => `Sales on each of the last ${n} days.`,
+      ofSales: "of sales",
+      habits: ["Stayed to eat in", "Paid by card", "Had a pastry with it"],
+      habitOf: (n, total) => `${count(n)} of ${plural(total, "order")}`,
+      weekdayName: (day) => `${day}s`,
+      heatCaption: "Average orders in each hour, by day of the week",
+      heatFormat: (value) => `${value < 10 ? amount(value) : count(value)} orders`,
+      currencyField: "$",
+      priceLabel: (name) => `Price of ${name}, in dollars`,
+      specialNote: "Today's special. ",
+      onMenu: "On the menu",
+      soldOut: "Sold out",
+      onMenuLabel: (name) => `${name} on the menu`,
+      makeSpecial: (name) => `Make ${name} today's special`,
+      special: "Today's special",
+      soldWhen: (n, when) => `${count(n)} sold ${when}`,
+      noneWhen: (when) => `None sold ${when}`,
+      priceRange: "Prices need to be between $0.50 and $20.",
+      priceNow: (name, price) => `${name} is now ${price}.`,
+      backOn: (name) => `${name} is back on the menu.`,
+      markedOut: (name) => `${name} is marked as sold out.`,
+      specialNow: (name) => `Today's special is now the ${name}.`,
+      menuReset: "Back to the usual menu and prices.",
+      stockIntro: (n) => `${plural(n, "item")} to order. Everything else will last at least four more days.`,
+      stockNone: "Nothing to order right now. Everything will last at least four more days.",
+      stockLabels: { ok: "Plenty", low: "Running low", critical: "Order today", ordered: "Ordered" },
+      arrives: (day) => `Arrives ${day}`,
+      undo: "Undo",
+      markOrdered: "Mark as ordered",
+      delivers: (supplier, days) => `${supplier}, delivers ${days}`,
+      deliveryDay: (day) => `${day}s`,
+      levelText: (level, full, unit, left) => `${level} of ${full} ${unit}, ${left}`,
+      orderedFrom: (item, supplier) => `${item} ordered from ${supplier}.`,
+      weekOf: (date) => `Week of ${date}`,
+      rotaWeekSub: (hours, n) => `${hours} hours across ${plural(n, "person")}. Today is highlighted.`,
+      name: "Name",
+      hours: "Hours",
+      off: "Off",
+      peopleIn: "People in",
+      todayHidden: ", today",
+      outOf: (n) => `out of 5, from ${plural(n, "review")}`,
+      needsReply: "Needs a reply",
+      needsReplyCount: (n) => `Needs a reply (${n})`,
+      replyTo: (name) => `Your reply to ${name}`,
+      replyPlaceholder: "Write back as the café",
+      postReply: "Post reply",
+      cancel: "Cancel",
+      yourReply: "Your reply",
+      editReply: "Edit reply",
+      toName: (name) => ` to ${name}`,
+      replyButton: (name) => `Reply to ${name}`,
+      sources: { google: "Google", card: "a comment card" },
+      reviewMeta: (name, source, when) => `<strong>${escapeHTML(name)}</strong> on ${source}, ${when}`,
+      replyPosted: "Reply posted. In the demo, it stays in this browser.",
+      replyRemoved: "Reply removed.",
+      showChart: "Show as chart",
+      showTable: "Show as table",
+    };
+
+/* ---------- Changes made here, kept in this browser ---------- */
+
+const storageKey = "crema-dashboard";
 const saved = { menu: {}, special: defaultSpecial, orders: {}, ordered: {}, replies: {} };
 
 try {
@@ -109,7 +437,7 @@ for (const id of Object.keys(saved.orders)) if (!id.startsWith(todayKey)) delete
 for (const [id, day] of Object.entries(saved.ordered)) if (day !== todayKey) delete saved.ordered[id];
 if (!menuById[saved.special]) saved.special = defaultSpecial;
 
-/* ---------- The menu, with Logan's edits ---------- */
+/* ---------- The menu, with the changes made here ---------- */
 
 function menuItem(id) {
   const item = menuById[id];
@@ -126,7 +454,7 @@ function setMenuEdit(id, changes) {
 }
 
 function itemsText(items) {
-  return items.map((line) => menuById[line.id].name + (line.qty > 1 ? ` ×${line.qty}` : "")).join(", ");
+  return items.map((line) => menuById[line.id].name + (line.qty > 1 ? ` ×${line.qty}` : "")).join(comma);
 }
 
 /* ---------- Which day the dashboard is showing ----------
@@ -150,11 +478,9 @@ function ordersSoFar() {
 
 /* ---------- Order status ----------
    Orders move along on their own as the minutes pass (new, making, ready,
-   collected), and Logan can push one along sooner with its button. */
+   collected), and the counter can push one along sooner with its button. */
 
 const statuses = ["new", "making", "ready", "collected"];
-const statusNames = { new: "New", making: "Making", ready: "Ready", collected: "Collected" };
-const nextStep = { new: "Start", making: "Ready", ready: "Collected" };
 
 function orderStatus(order, minutes) {
   const age = minutes - order.time;
@@ -187,16 +513,8 @@ function advanceOrder(id) {
 /* ---------- Stock ---------- */
 
 const allStock = stockGroups.flatMap((group) => group.items);
-const stockLabels = { ok: "Plenty", low: "Running low", critical: "Order today", ordered: "Ordered" };
-
-const statusIcons = {
-  ok: '<path d="M3.5 8.5l3 3 6-7" />',
-  low: '<path d="M8 2.5l6 11H2z" /><path d="M8 7v2.8M8 11.6v.1" />',
-  critical: '<circle cx="8" cy="8" r="6" /><path d="M8 5v3.6M8 10.9v.1" />',
-  ordered: '<path d="M2 5.2l6-3 6 3v5.6l-6 3-6-3z" /><path d="M2 5.2l6 3 6-3M8 8.2v5.6" />',
-};
-
-const statusIcon = (level) => `<svg viewBox="0 0 16 16" aria-hidden="true">${statusIcons[level]}</svg>`;
+const statusIcons = { ok: "check_circle", low: "warning", critical: "error", ordered: "local_shipping" };
+const statusIcon = (level) => icon(statusIcons[level]);
 
 function stockState(item) {
   const daysLeft = item.level / item.perDay;
@@ -218,7 +536,7 @@ function nextDelivery(supplierId) {
   }
 }
 
-const daysLeftText = (daysLeft) => `about ${plural(Math.max(1, Math.round(daysLeft)), "day")} left`;
+const daysLeftText = (daysLeft) => words.daysLeft(Math.max(1, Math.round(daysLeft)));
 
 /* ---------- Reviews ---------- */
 
@@ -237,68 +555,168 @@ function showToast(message) {
   toastTimer = setTimeout(() => toast.classList.remove("is-visible"), 3200);
 }
 
-/* ---------- Sidebar: mobile menu and the sliding marker ---------- */
+/* ---------- A line under the header once you scroll ---------- */
 
-const sidebar = $(".sidebar");
-const menuToggle = $(".menu-toggle");
-const sidebarPanel = $("#sidebar-panel");
-const navMarker = $(".nav-marker");
+const topBar = $(".top");
+const onScroll = () => topBar.classList.toggle("scrolled", window.scrollY > 4);
+window.addEventListener("scroll", onScroll, { passive: true });
+onScroll();
 
-function setMenu(open) {
-  menuToggle.setAttribute("aria-expanded", String(open));
-  sidebar.classList.toggle("menu-is-open", open);
-  document.body.classList.toggle("menu-open", open);
+/* ---------- Light and dark ----------
+   The dashboard follows the device until someone picks a theme. The choice
+   is shared with the café's website, and picking the device's own theme
+   goes back to following the device. */
+
+const root = document.documentElement;
+const systemLight = window.matchMedia("(prefers-color-scheme: light)");
+const themeKey = "crema-theme";
+
+function isLight() {
+  const chosen = root.getAttribute("data-theme");
+  return chosen ? chosen === "light" : systemLight.matches;
 }
 
-menuToggle.addEventListener("click", () => {
-  setMenu(menuToggle.getAttribute("aria-expanded") !== "true");
+function showTheme() {
+  const light = isLight();
+  $$("[data-theme-toggle]").forEach((button) => {
+    $(".i", button).textContent = light ? "dark_mode" : "light_mode";
+    const label = light ? words.toDark : words.toLight;
+    button.setAttribute("aria-label", label);
+    button.title = label;
+  });
+  // the phone's address bar takes the colour of the page
+  const bg = getComputedStyle(document.body).backgroundColor;
+  $$('meta[name="theme-color"]').forEach((meta) => {
+    meta.dataset.system ??= meta.content;
+    meta.content = root.hasAttribute("data-theme") ? bg : meta.dataset.system;
+  });
+}
+
+function toggleTheme(button) {
+  const next = isLight() ? "dark" : "light";
+  const change = () => {
+    try {
+      if ((next === "light") === systemLight.matches) {
+        root.removeAttribute("data-theme");
+        localStorage.removeItem(themeKey);
+      } else {
+        root.setAttribute("data-theme", next);
+        localStorage.setItem(themeKey, next);
+      }
+    } catch {
+      root.setAttribute("data-theme", next);
+    }
+    showTheme();
+  };
+  if (calm || !document.startViewTransition) change();
+  else document.startViewTransition(change);
+  button.classList.remove("turning");
+  void button.offsetWidth;
+  button.classList.add("turning");
+}
+
+$$("[data-theme-toggle]").forEach((button) => button.addEventListener("click", () => toggleTheme(button)));
+systemLight.addEventListener("change", showTheme);
+showTheme();
+
+/* ---------- Choices side by side: one pill slides to the one that's picked ----------
+   Works for every bar of choices (orders, sales dates, reviews). The pill
+   follows whichever button has aria-pressed="true", and finds its place again
+   when a label changes, the window changes size or a hidden page opens. */
+
+function placePill(group) {
+  const pill = $(".seg-pill", group);
+  const picked = $('button[aria-pressed="true"]', group);
+  if (!pill || !picked || !picked.offsetWidth) return; // hidden for now
+  const firstTime = !pill.dataset.placed;
+  if (firstTime) pill.classList.remove("is-ready"); // appear in place, don't slide in from the side
+  pill.style.setProperty("--x", `${picked.offsetLeft}px`);
+  pill.style.setProperty("--y", `${picked.offsetTop}px`);
+  pill.style.setProperty("--w", `${picked.offsetWidth}px`);
+  pill.style.setProperty("--h", `${picked.offsetHeight}px`);
+  if (firstTime) {
+    pill.dataset.placed = "true";
+    void pill.offsetWidth;
+    pill.classList.add("is-ready");
+  }
+}
+
+$$(".segmented").forEach((group) => {
+  const pill = document.createElement("span");
+  pill.className = "seg-pill";
+  pill.setAttribute("aria-hidden", "true");
+  group.prepend(pill);
+
+  // a new choice is picked
+  new MutationObserver(() => placePill(group)).observe(group, { attributes: true, subtree: true, attributeFilter: ["aria-pressed"] });
+  // a label changes length, the window resizes, or the page holding it opens
+  const sizes = new ResizeObserver(() => placePill(group));
+  $$("button", group).forEach((button) => sizes.observe(button));
 });
 
-sidebarPanel.addEventListener("click", (event) => {
-  if (event.target.closest("a")) setMenu(false);
+/* ---------- The amber line under the page you're on, in the header ---------- */
+
+const nav = $(".nav");
+const navInk = $(".nav-ink");
+
+function moveNavInk() {
+  const active = $('.nav a[aria-current="page"]');
+  if (!active || !active.offsetWidth) return; // the header's pages are hidden on smaller screens
+  // offsetLeft counts from the left edge in both directions, and so does the line
+  navInk.style.setProperty("--x", `${active.offsetLeft + 11}px`);
+  navInk.style.setProperty("--w", `${active.offsetWidth - 22}px`);
+  if (!navInk.classList.contains("is-placed")) {
+    navInk.classList.add("is-placed");
+    requestAnimationFrame(() => navInk.classList.add("is-ready")); // glide from now on, don't slide in on load
+  }
+}
+
+window.addEventListener("resize", moveNavInk);
+document.fonts?.ready.then(moveNavInk);
+
+/* ---------- Phones: "More" opens the other pages from the bar ---------- */
+
+const moreButton = $(".tab-more");
+const moreSheet = $("#more-sheet");
+const sheetShade = $("[data-sheet-shade]");
+
+function setSheet(open, returnFocus = false) {
+  moreButton.setAttribute("aria-expanded", String(open));
+  moreSheet.classList.toggle("is-open", open);
+  sheetShade.hidden = !open;
+  if (open) $("a", moreSheet)?.focus();
+  else if (returnFocus) moreButton.focus();
+}
+
+moreButton.addEventListener("click", () => setSheet(moreButton.getAttribute("aria-expanded") !== "true"));
+sheetShade.addEventListener("click", () => setSheet(false, true));
+moreSheet.addEventListener("click", (event) => {
+  if (event.target.closest("a")) setSheet(false);
 });
 
 document.addEventListener("keydown", (event) => {
-  if (event.key === "Escape" && sidebar.classList.contains("menu-is-open")) {
-    setMenu(false);
-    menuToggle.focus();
-  }
+  if (event.key === "Escape" && moreSheet.classList.contains("is-open")) setSheet(false, true);
 });
 
 window.matchMedia("(min-width: 1000px)").addEventListener("change", (event) => {
-  if (event.matches) setMenu(false);
-  moveNavMarker();
+  if (event.matches) setSheet(false);
+  moveNavInk();
 });
 
-// The soft highlight glides to whichever page is open
-function moveNavMarker() {
-  const active = $('.side-nav a[aria-current="page"]');
-  if (!active) return;
-  navMarker.style.translate = `0 ${active.offsetTop}px`;
-  navMarker.style.height = `${active.offsetHeight}px`;
-}
-
-window.addEventListener("resize", moveNavMarker);
-document.fonts?.ready.then(moveNavMarker);
-
-/* ---------- Top bar: date, time and whether the café is open ---------- */
+/* ---------- The day line: date, time and whether the café is open ---------- */
 
 function openStatus(now = new Date()) {
   const day = now.getDay();
   const time = now.getHours() + now.getMinutes() / 60;
   const [opens, closes] = openingHours[day];
 
-  if (time >= opens && time < closes) {
-    return { open: true, text: `Open now · until ${hourLabel(closes)}` };
-  }
-  if (time < opens) {
-    return { open: false, text: `Closed now · opens at ${hourLabel(opens)}` };
-  }
+  if (time >= opens && time < closes) return { open: true, text: words.openUntil(hourLabel(closes)) };
+  if (time < opens) return { open: false, text: words.opensAt(hourLabel(opens)) };
   const tomorrow = openingHours[(day + 1) % 7];
-  return { open: false, text: `Closed now · opens tomorrow at ${hourLabel(tomorrow[0])}` };
+  return { open: false, text: words.opensTomorrow(hourLabel(tomorrow[0])) };
 }
 
-function updateTopbar() {
+function updateDayline() {
   const now = new Date();
   setText("[data-date]", longDate(now));
   setText("[data-clock]", timeLabel(minutesNow(now)));
@@ -310,47 +728,41 @@ function updateTopbar() {
   element.classList.toggle("is-closed", !status.open);
 }
 
-function updateSpecial() {
-  const item = menuItem(saved.special);
-  setText("[data-special-name]", item.name);
-  setText("[data-special-price]", money(item.price));
-  $("[data-special-photo]").src = categories.find((category) => category.id === item.category).photo;
-}
-
 // The little numbers beside Orders, Stock and Reviews
 function updateCounts() {
   const counts = {
-    orders: [ordersInProgress().length, "in progress"],
-    stock: [toOrder().length, "to order"],
-    reviews: [needsReply().length, "waiting for a reply"],
+    orders: ordersInProgress().length,
+    stock: toOrder().length,
+    reviews: needsReply().length,
   };
 
-  for (const [name, [n, words]] of Object.entries(counts)) {
-    const element = $(`[data-count="${name}"]`);
-    element.hidden = n === 0;
-    element.innerHTML = `${n}<span class="visually-hidden"> ${words}</span>`;
+  for (const [name, n] of Object.entries(counts)) {
+    $$(`[data-count="${name}"]`).forEach((element) => {
+      element.hidden = n === 0;
+      element.innerHTML = `${n}<span class="visually-hidden"> ${words.counted[name]}</span>`;
+    });
   }
 }
 
-/* ---------- Stat tiles ---------- */
+/* ---------- The day's figures, on one ruled line ---------- */
 
-// compare: { now, before, against } adds "↑ 8% on last Friday"
-function statTile(label, value, compare, note) {
+// compare: { now, before, against } adds "8% on last Friday", with an arrow
+function figure(label, value, compare, note) {
   let line = "";
 
   if (note) {
-    line = `<p class="stat-note">${escapeHTML(note)}</p>`;
+    line = `<p class="figure-note">${escapeHTML(note)}</p>`;
   } else if (compare && compare.before > 0) {
     const change = (compare.now - compare.before) / compare.before;
     const percent = Math.round(Math.abs(change) * 100);
     const up = change > 0;
     line =
       percent === 0
-        ? `<p class="stat-delta">Level with ${compare.against}</p>`
-        : `<p class="stat-delta ${up ? "is-up" : "is-down"}"><span aria-hidden="true">${up ? "↑" : "↓"}</span><span class="visually-hidden">${up ? "Up" : "Down"}</span> ${percent}% on ${compare.against}</p>`;
+        ? `<p class="figure-delta">${words.level(compare.against)}</p>`
+        : `<p class="figure-delta ${up ? "is-up" : "is-down"}">${icon(up ? "arrow_upward" : "arrow_downward")}<span class="visually-hidden">${up ? words.up : words.down}</span> ${(up ? words.deltaUp : words.deltaDown)(percent, compare.against)}</p>`;
   }
 
-  return `<div class="card stat"><p class="stat-label">${label}</p><p class="stat-value">${value}</p>${line}</div>`;
+  return `<div class="figure"><p class="figure-label">${label}</p><p class="figure-value">${value}</p>${line}</div>`;
 }
 
 /* ---------- Today ---------- */
@@ -365,50 +777,37 @@ function renderToday() {
   const orders = data.orders.filter((order) => order.time <= day.cutoff);
   const pastDate = addDays(day.date, -7);
   const pastName = weekdays[pastDate.getDay()];
-  const against = day.phase === "before" ? `the ${pastName} before` : `last ${pastName}`;
+  const against = day.phase === "before" ? words.dayBefore(pastName) : words.lastDay(pastName);
   const sum = summarize(orders);
   const past = summarize(getDay(pastDate).orders.filter((order) => order.time <= day.cutoff));
 
   // Greeting
-  const hour = now.getHours();
-  const greeting = hour < 5 ? "Hello" : hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
-  setText("[data-greeting]", `${greeting}, Logan`);
+  riseText($("[data-greeting]"), words.greeting(now.getHours()));
   setText(
     "[data-today-intro]",
-    {
-      open: `Here's how ${weekdays[now.getDay()]} is going so far, next to ${against} at the same time.`,
-      closed: `We closed at ${hourLabel(day.closes)}. Here's how today went, next to ${against}.`,
-      before: `We open at ${hourLabel(day.opens)}. Here's how yesterday went, next to ${against}.`,
-    }[day.phase]
+    day.phase === "open"
+      ? words.intro.open(weekdays[now.getDay()], against)
+      : words.intro[day.phase](hourLabel(day.phase === "closed" ? day.closes : day.opens), against)
   );
 
   // Headline numbers
   const average = sum.orders ? sum.sales / sum.orders : 0;
   const pastAverage = past.orders ? past.sales / past.orders : 0;
   const busiest = Object.entries(sum.hours).sort((a, b) => b[1].orders - a[1].orders)[0];
-  const salesLabel = { open: "Sales so far", closed: "Sales today", before: "Sales yesterday" }[day.phase];
 
   $("[data-today-kpis]").innerHTML = [
-    statTile(salesLabel, wholeMoney(sum.sales), { now: sum.sales, before: past.sales, against }),
-    statTile("Orders", count(sum.orders), { now: sum.orders, before: past.orders, against }),
-    statTile("Average order", sum.orders ? money(average) : "–", { now: average, before: pastAverage, against }),
+    figure(words.salesLabel[day.phase], wholeMoney(sum.sales), { now: sum.sales, before: past.sales, against }),
+    figure(words.orders, count(sum.orders), { now: sum.orders, before: past.orders, against }),
+    figure(words.average, sum.orders ? money(average) : "–", { now: average, before: pastAverage, against }),
     busiest
-      ? statTile(
-          "Busiest hour",
-          hourRange(+busiest[0]),
-          null,
-          `${plural(busiest[1].orders, "order")}, ${wholeMoney(busiest[1].sales)}`
-        )
-      : statTile("Busiest hour", "–", null, "No orders yet"),
+      ? figure(words.busiest, hourRange(+busiest[0]), null, `${plural(busiest[1].orders, "order")}${comma}${wholeMoney(busiest[1].sales)}`)
+      : figure(words.busiest, "–", null, words.noOrdersYet),
   ].join("");
 
   // Sales by hour: only redrawn when a new order has come in
-  const thisName = day.phase === "before" ? "Yesterday" : "Today";
-  const againstName = against[0].toUpperCase() + against.slice(1);
-  setText(
-    "[data-hourly-sub]",
-    day.phase === "open" ? `Today so far, next to the whole of ${against}` : `${thisName}, next to ${against}`
-  );
+  const thisName = day.phase === "before" ? words.yesterday : words.today;
+  const againstName = AR ? against : against[0].toUpperCase() + against.slice(1);
+  setText("[data-hourly-sub]", day.phase === "open" ? words.hourlySubOpen(against) : words.hourlySub(thisName, against));
 
   const chartKey = `${data.key}:${orders.length}`;
   if (chartKey !== hourlyKey) {
@@ -420,7 +819,7 @@ function renderToday() {
     columnChart($("#hourly-chart"), {
       labels: hours.map(hourRange),
       ticks: hours.map(hourLabel),
-      labelHeading: "Hour",
+      labelHeading: words.hour,
       series: [
         { name: againstName, key: "past", values: hours.map((h) => pastFull.hours[h]?.sales ?? 0) },
         {
@@ -432,7 +831,7 @@ function renderToday() {
       format: money,
       tickFormat: wholeMoney,
       height: 280,
-      description: `Sales in each hour ${thisName.toLowerCase()}, next to ${against}.`,
+      description: words.hourlyDescription(thisName, against),
       animate: !hourlyKey,
     });
     $("[data-hourly-legend]").innerHTML = legendHTML([[thisName, "coffee"], [againstName, "past"]]);
@@ -445,15 +844,15 @@ function renderToday() {
   const top = Object.entries(sum.items)
     .sort((a, b) => b[1].qty - a[1].qty)
     .slice(0, 5);
-  setText("[data-top-sub]", `${thisName}, by number sold`);
+  setText("[data-top-sub]", words.topSub(thisName));
   if (top.length) {
     barList(
       $("[data-top-items]"),
       top.map(([id, item]) => ({ id, label: menuById[id].name, value: item.qty })),
-      (value) => `${count(value)} sold`
+      words.sold
     );
   } else {
-    $("[data-top-items]").innerHTML = '<li class="empty">Nothing sold yet.</li>';
+    $("[data-top-items]").innerHTML = `<li class="empty">${words.nothingSold}</li>`;
   }
 
   // On shift today (always today's rota, even before opening)
@@ -467,13 +866,13 @@ function renderToday() {
   $("[data-shifts]").innerHTML = onToday
     .map((person) => {
       const [start, end] = person.shifts[dayIndex];
-      let state = `Starts at ${shiftTime(start)}`;
+      let state = words.startsAt(shiftTime(start));
       let className = "";
       if (minutes >= end * 60) {
-        state = "Finished";
+        state = words.finished;
         className = "is-done";
       } else if (minutes >= start * 60) {
-        state = "Working now";
+        state = words.workingNow;
         className = "is-on";
         working++;
       }
@@ -483,36 +882,28 @@ function renderToday() {
       </li>`;
     })
     .join("");
-  setText(
-    "[data-shift-sub]",
-    working ? `${plural(working, "person", "people")} working now` : `${plural(onToday.length, "person", "people")} on the rota`
-  );
+  setText("[data-shift-sub]", working ? words.workingSub(working) : words.rotaSub(onToday.length));
 
   // Running low
   const low = toOrder();
-  setText("[data-low-sub]", low.length ? `${plural(low.length, "thing")} to order` : "Nothing to order");
+  setText("[data-low-sub]", low.length ? words.toOrderSub(low.length) : words.nothingToOrder);
   $("[data-low-stock]").innerHTML = low.length
     ? low
         .map((item) => {
           const state = stockState(item);
           return `<li>
             <div><p class="list-title">${item.name}</p><p class="list-sub">${daysLeftText(state.daysLeft)}</p></div>
-            <p class="status-label status-${state.level}">${statusIcon(state.level)}${stockLabels[state.level]}</p>
+            <p class="status-label status-${state.level}">${statusIcon(state.level)}${words.stockLabels[state.level]}</p>
           </li>`;
         })
         .join("")
-    : '<li class="empty">Everything will last at least four more days.</li>';
+    : `<li class="empty">${words.allLasts}</li>`;
 
-  // The newest review, shown like a quote on the café's website
-  const latest = reviews[0];
-  $("[data-latest-review]").innerHTML = `
-    <p class="card-kicker">Latest review</p>
-    <blockquote><p>“${escapeHTML(latest.text)}”</p></blockquote>
-    <figcaption>
-      ${stars(latest.rating)}
-      <span>${latest.name}, on ${latest.source}, ${daysAgoText(latest.daysAgo)}</span>
-      <a class="text-btn" href="#reviews">${replyFor(latest) ? "See your reply" : "Reply"}</a>
-    </figcaption>`;
+  // Reviews waiting for a reply, in one line
+  const waiting = needsReply().length;
+  $("[data-review-line]").innerHTML = waiting
+    ? `${icon("reviews")}<span class="review-line-text">${words.reviewsWaiting(waiting)}</span><span class="review-line-go">${words.reply}${icon("arrow_forward", "i-go")}</span>`
+    : `${icon("reviews")}<span class="review-line-text">${words.allReplied}</span><span class="review-line-go">${words.seeReviews}${icon("arrow_forward", "i-go")}</span>`;
 }
 
 function renderQueue(day, orders) {
@@ -526,14 +917,15 @@ function renderQueue(day, orders) {
       const status = orderStatus(order, day.minutes);
       const waited = Math.floor(day.minutes - order.time);
       const arriving = queueStarted && !seen.has(order.id) ? " is-arriving" : "";
+      const waitText = waited >= 1 ? (AR ? plural(waited, "minute") : `${waited} min`) : words.justNow;
       return `<li class="queue-item status-${status}${arriving}" data-id="${order.id}">
         <div class="queue-main">
-          <p class="queue-title"><strong>#${order.number}</strong> for ${escapeHTML(order.name)}<span> · ${order.stay ? "Eat in" : "Takeaway"}</span></p>
+          <p class="queue-title">${words.orderFor(order.number, order.name)}<span> · ${order.stay ? words.eatIn : words.takeaway}</span></p>
           <p class="queue-items">${escapeHTML(itemsText(order.items))}</p>
         </div>
         <div class="queue-side">
-          <p class="queue-status"><span class="status-word">${statusNames[status]}</span> · ${waited >= 1 ? `${waited} min` : "just now"}</p>
-          <button class="btn-small" type="button" data-advance="${order.id}">${nextStep[status]}<span class="visually-hidden">, order ${order.number}</span></button>
+          <p class="queue-status"><span class="status-word">${words.statusNames[status]}</span> · ${waitText}</p>
+          <button class="dy-btn sm" type="button" data-advance="${order.id}">${words.nextStep[status]}<span class="visually-hidden">${words.orderNumber(order.number)}</span></button>
         </div>
       </li>`;
     })
@@ -543,20 +935,11 @@ function renderQueue(day, orders) {
   if (focusedId) $(`[data-advance="${focusedId}"]`, list)?.focus();
 
   const longest = active.length ? Math.floor(day.minutes - active[0].time) : 0;
-  setText(
-    "[data-queue-sub]",
-    active.length
-      ? `${plural(active.length, "order")} in progress${longest >= 1 ? `, longest wait ${longest} min` : ""}`
-      : "Nothing waiting"
-  );
+  setText("[data-queue-sub]", active.length ? words.queueSub(active.length, longest >= 1 ? longest : 0) : words.nothingWaiting);
 
   const empty = $("[data-queue-empty]");
   empty.hidden = active.length > 0;
-  empty.textContent = {
-    open: "All caught up. New orders show up here as they come in.",
-    closed: "Closed for the night, and every order's been collected.",
-    before: `We open at ${hourLabel(day.opens)}. New orders show up here as they come in.`,
-  }[day.phase];
+  empty.textContent = day.phase === "before" ? words.queueEmpty.before(hourLabel(day.opens)) : words.queueEmpty[day.phase];
 }
 
 /* ---------- Orders ---------- */
@@ -570,20 +953,15 @@ function renderOrders() {
   const sum = summarize(orders);
   const isYesterday = day.phase === "before";
 
-  setText(
-    "[data-orders-intro]",
-    isYesterday
-      ? `Nothing yet today, as we open at ${hourLabel(day.opens)}. These are yesterday's orders.`
-      : "Everything that's come through the till today, newest first."
-  );
-  setText("[data-orders-heading]", isYesterday ? "Yesterday's orders" : "Today's orders");
+  setText("[data-orders-intro]", isYesterday ? words.ordersYesterdayIntro(hourLabel(day.opens)) : words.ordersIntro);
+  setText("[data-orders-heading]", isYesterday ? words.ordersHeading.yesterday : words.ordersHeading.today);
 
   const stayed = orders.filter((order) => order.stay).length;
   setText(
     "[data-orders-summary]",
     orders.length
-      ? `${plural(orders.length, "order")}, ${wholeMoney(sum.sales)} in sales. ${Math.round((stayed / orders.length) * 100)}% stayed to eat in.`
-      : "No orders yet."
+      ? words.ordersSummary(orders.length, wholeMoney(sum.sales), Math.round((stayed / orders.length) * 100))
+      : words.noOrdersYet
   );
 
   const query = ordersQuery.trim().toLowerCase().replace(/^#/, "");
@@ -607,14 +985,14 @@ function renderOrders() {
         <td class="nowrap">${timeLabel(order.time)}</td>
         <td class="nowrap"><strong>#${order.number}</strong> ${escapeHTML(order.name)}</td>
         <td>${escapeHTML(itemsText(order.items))}</td>
-        <td>${order.stay ? "Eat in" : "Takeaway"}</td>
-        <td>${order.payment}</td>
-        <td class="num">${money(order.total)}</td>
-        <td class="status-cell"><span class="status-word">${statusNames[status]}</span>${
+        <td>${order.stay ? words.eatIn : words.takeaway}</td>
+        <td>${words[order.payment]}</td>
+        <td class="num nowrap">${money(order.total)}</td>
+        <td><span class="status-cell"><span class="status-word">${words.statusNames[status]}</span>${
           status === "collected"
             ? ""
-            : `<button class="btn-small" type="button" data-advance="${order.id}">${nextStep[status]}<span class="visually-hidden">, order ${order.number}</span></button>`
-        }</td>
+            : `<button class="dy-btn sm" type="button" data-advance="${order.id}">${words.nextStep[status]}<span class="visually-hidden">${words.orderNumber(order.number)}</span></button>`
+        }</span></td>
       </tr>`
     )
     .join("");
@@ -623,13 +1001,11 @@ function renderOrders() {
   $("[data-orders-more]").hidden = rows.length <= ordersLimit;
 }
 
-document.querySelectorAll("[data-orders-filter]").forEach((button) => {
+$$("[data-orders-filter]").forEach((button) => {
   button.addEventListener("click", () => {
     ordersFilter = button.dataset.ordersFilter;
     ordersLimit = 40;
-    document
-      .querySelectorAll("[data-orders-filter]")
-      .forEach((other) => other.setAttribute("aria-pressed", String(other === button)));
+    $$("[data-orders-filter]").forEach((other) => other.setAttribute("aria-pressed", String(other === button)));
     renderOrders();
   });
 });
@@ -665,15 +1041,15 @@ function renderSales() {
   const orders = total(days, "orders");
   const pastSales = total(before, "sales");
   const pastOrders = total(before, "orders");
-  const against = `the ${salesRange} days before`;
+  const against = words.salesAgainst(salesRange);
   const best = days.reduce((bestIndex, day, i) => (day.sales > days[bestIndex].sales ? i : bestIndex), 0);
 
-  setText("[data-sales-dates]", `${longDate(dates[0])} to ${longDate(end)}`);
+  setText("[data-sales-dates]", words.dateRange(longDate(dates[0]), longDate(end)));
   $("[data-sales-kpis]").innerHTML = [
-    statTile("Sales", wholeMoney(sales), { now: sales, before: pastSales, against }),
-    statTile("Orders", count(orders), { now: orders, before: pastOrders, against }),
-    statTile("Average order", money(sales / orders), { now: sales / orders, before: pastSales / pastOrders, against }),
-    statTile("Best day", wholeMoney(days[best].sales), null, longDate(dates[best])),
+    figure(words.sales, wholeMoney(sales), { now: sales, before: pastSales, against }),
+    figure(words.orders, count(orders), { now: orders, before: pastOrders, against }),
+    figure(words.average, money(sales / orders), { now: sales / orders, before: pastSales / pastOrders, against }),
+    figure(words.bestDay, wholeMoney(days[best].sales), null, longDate(dates[best])),
   ].join("");
 
   // Sales each day, with labels a week (or two) apart
@@ -683,38 +1059,38 @@ function renderSales() {
     ticks: dates.map((date, i) =>
       (dates.length - 1 - i) % tickEvery ? "" : salesRange === 7 ? dayAndDate(date) : shortDate(date)
     ),
-    labelHeading: "Day",
-    series: [{ name: "Sales", key: "coffee", values: days.map((day) => day.sales) }],
+    labelHeading: words.date,
+    series: [{ name: words.sales, key: "coffee", values: days.map((day) => day.sales) }],
     format: wholeMoney,
     details: (i) => [{ value: plural(days[i].orders, "order") }],
     labelMax: true,
-    description: `Sales on each of the last ${salesRange} days.`,
+    description: words.salesDescription(salesRange),
     animate: true,
   });
 
-  // Where the money comes from
+  // Where the money comes from: one ruled row per part of the menu
   const byCategory = { coffee: 0, cold: 0, pastries: 0 };
   days.forEach((day) => {
     for (const id in day.categories) byCategory[id] += day.categories[id];
   });
-  stackedBar(
-    $("[data-sales-split]"),
-    categories.map((category) => ({ key: category.id, name: category.name, value: byCategory[category.id] })),
-    wholeMoney
-  );
+  $("[data-sales-split]").innerHTML = categories
+    .map((category) => {
+      const share = byCategory[category.id] / sales;
+      return `<li>
+        <div class="ratio-head"><p class="list-title">${category.name}</p><p><strong>${wholeMoney(byCategory[category.id])}</strong><span class="share">${Math.round(share * 100)}%</span></p></div>
+        <div class="meter" aria-hidden="true"><span style="--fill: ${share.toFixed(3)}"></span></div>
+      </li>`;
+    })
+    .join("");
 
   // How people order
-  const habits = [
-    ["Stayed to eat in", total(days, "stayed")],
-    ["Paid by card", total(days, "card")],
-    ["Had a pastry with it", total(days, "withPastry")],
-  ];
+  const habits = [total(days, "stayed"), total(days, "card"), total(days, "withPastry")];
   $("[data-sales-habits]").innerHTML = habits
     .map(
-      ([label, n]) => `<li>
-        <div class="ratio-head"><p>${label}</p><p><strong>${Math.round((n / orders) * 100)}%</strong></p></div>
+      (n, i) => `<li>
+        <div class="ratio-head"><p>${words.habits[i]}</p><p><strong>${Math.round((n / orders) * 100)}%</strong></p></div>
         <div class="meter" aria-hidden="true"><span style="--fill: ${(n / orders).toFixed(3)}"></span></div>
-        <p class="list-sub">${count(n)} of ${plural(orders, "order")}</p>
+        <p class="list-sub">${words.habitOf(n, orders)}</p>
       </li>`
     )
     .join("");
@@ -730,17 +1106,16 @@ function renderSales() {
   });
   $("[data-best-rows]").innerHTML = Object.entries(items)
     .sort((a, b) => b[1].sales - a[1].sales)
-    .map(([id, item]) => {
-      const { name, category } = menuById[id];
-      return `<tr>
-        <th scope="row"><span class="legend-swatch" style="--key: var(--chart-${category})"></span>${name}</th>
+    .map(
+      ([id, item]) => `<tr>
+        <th scope="row">${menuById[id].name}</th>
         <td class="num">${count(item.qty)}</td>
-        <td class="num">${wholeMoney(item.sales)}</td>
-      </tr>`;
-    })
+        <td class="num nowrap">${wholeMoney(item.sales)}</td>
+      </tr>`
+    )
     .join("");
 
-  // When it's busy: average orders for each weekday and hour
+  // When it's busy: average orders for each weekday and hour, Monday first
   const hours = [];
   for (let h = 7; h < 21; h++) hours.push(h);
 
@@ -748,8 +1123,8 @@ function renderSales() {
     const matching = days.filter((_, i) => dates[i].getDay() === weekday);
     const [opens, closes] = openingHours[weekday];
     return {
-      label: weekdays[weekday].slice(0, 3),
-      name: `${weekdays[weekday]}s`,
+      label: weekdaysShort[weekday],
+      name: words.weekdayName(weekdays[weekday]),
       values: hours.map((h) =>
         h < opens || h >= closes || !matching.length
           ? null
@@ -761,34 +1136,40 @@ function renderSales() {
   heatmap($("[data-heatmap]"), {
     rows,
     columns: hours.map((h) => ({ label: hourLabel(h), name: hourRange(h) })),
-    caption: "Average orders in each hour, by day of the week",
-    format: (value) => `${value < 10 ? amount(value) : count(value)} orders`,
+    caption: words.heatCaption,
+    format: words.heatFormat,
   });
 }
 
-document.querySelectorAll("[data-sales-range]").forEach((button) => {
+$$("[data-sales-range]").forEach((button) => {
   button.addEventListener("click", () => {
     salesRange = Number(button.dataset.salesRange);
-    document
-      .querySelectorAll("[data-sales-range]")
-      .forEach((other) => other.setAttribute("aria-pressed", String(other === button)));
+    $$("[data-sales-range]").forEach((other) => other.setAttribute("aria-pressed", String(other === button)));
     renderSales();
   });
 });
 
-/* ---------- Menu ---------- */
+/* ---------- Menu ----------
+   The café's printed menu: each dish, a dotted line, and its price, which
+   can be changed right there. */
 
 function renderMenu() {
   const { day, orders } = ordersSoFar();
   const sold = summarize(orders).items;
-  const when = day.phase === "before" ? "yesterday" : "today";
+  const when = day.phase === "before" ? (AR ? "أمس" : "yesterday") : (AR ? "اليوم" : "today");
+  let n = 0; // the dotted lines draw in one after another, down the page
+
+  const priceInput = (item) =>
+    `<input class="field" type="number" inputmode="decimal" min="0.5" max="20" step="0.05" lang="en"
+      value="${item.price.toFixed(2)}" data-price="${item.id}" aria-label="${words.priceLabel(item.name)}" />`;
 
   $("[data-menu]").innerHTML = categories
     .map(
-      (category) => `<section class="card menu-card" aria-labelledby="menu-${category.id}">
-        <img class="menu-photo" src="${category.photo}" alt="" width="700" height="400" />
-        <div class="menu-card-body">
+      (category) => `<section class="course" aria-labelledby="menu-${category.id}">
+        <figure class="course-photo"><img src="${category.photo}" alt="" width="700" height="560" /></figure>
+        <div class="course-list">
           <h2 id="menu-${category.id}">${category.name}</h2>
+          <p class="course-line">${category.line}</p>
           <ul class="menu-items">
             ${defaultMenu
               .filter((item) => item.category === category.id)
@@ -797,29 +1178,28 @@ function renderMenu() {
                 const qty = sold[item.id]?.qty ?? 0;
                 const classes = [item.id === saved.special && "is-special", !item.available && "is-sold-out"];
                 return `<li class="menu-item ${classes.filter(Boolean).join(" ")}" data-item="${item.id}">
-                  <div class="menu-item-text">
-                    <p class="menu-item-name">${item.name}</p>
-                    <p class="menu-item-desc"><strong class="special-note">Today's special. </strong>${item.desc}</p>
-                    <p class="menu-item-sold">${qty ? `${count(qty)} sold ${when}` : `None sold ${when}`}</p>
-                  </div>
-                  <div class="menu-item-controls">
+                  <div class="item-line">
+                    <span class="menu-item-name">${item.name}</span>
+                    <span class="leader" aria-hidden="true" style="--n: ${n++}"></span>
                     <label class="price-field">
-                      <span aria-hidden="true">$</span>
-                      <input class="field" type="number" inputmode="decimal" min="0.5" max="20" step="0.05"
-                        value="${item.price.toFixed(2)}" data-price="${item.id}" aria-label="Price of ${item.name}, in dollars" />
+                      ${AR ? priceInput(item) + `<span aria-hidden="true">${words.currencyField}</span>` : `<span aria-hidden="true">${words.currencyField}</span>` + priceInput(item)}
                     </label>
+                  </div>
+                  <p class="menu-item-desc"><strong class="special-note">${words.specialNote}</strong>${item.desc}</p>
+                  <div class="menu-item-controls">
                     <label class="switch">
                       <input type="checkbox" role="switch" data-available="${item.id}" ${item.available ? "checked" : ""}
-                        aria-label="${item.name} on the menu" />
+                        aria-label="${words.onMenuLabel(item.name)}" />
                       <span class="switch-track" aria-hidden="true"></span>
-                      <span class="switch-on" aria-hidden="true">On the menu</span>
-                      <span class="switch-off" aria-hidden="true">Sold out</span>
+                      <span class="switch-on" aria-hidden="true">${words.onMenu}</span>
+                      <span class="switch-off" aria-hidden="true">${words.soldOut}</span>
                     </label>
                     <label class="special-pick">
                       <input type="radio" name="special" value="${item.id}" ${item.id === saved.special ? "checked" : ""}
-                        aria-label="Make ${item.name} today's special" />
-                      <span aria-hidden="true">Special</span>
+                        aria-label="${words.makeSpecial(item.name)}" />
+                      <span aria-hidden="true">${words.special}</span>
                     </label>
+                    <p class="menu-item-sold">${qty ? words.soldWhen(qty, when) : words.noneWhen(when)}</p>
                   </div>
                 </li>`;
               })
@@ -841,30 +1221,26 @@ document.addEventListener("change", (event) => {
     const price = Math.round(parseFloat(input.value) * 100) / 100;
     if (!(price >= 0.5 && price <= 20)) {
       input.value = menuItem(id).price.toFixed(2);
-      showToast("Prices need to be between $0.50 and $20.");
+      showToast(words.priceRange);
       return;
     }
     input.value = price.toFixed(2);
     setMenuEdit(id, { price: price === menuById[id].price ? undefined : price });
-    updateSpecial();
-    showToast(`${menuById[id].name} is now ${money(price)}.`);
+    showToast(words.priceNow(menuById[id].name, money(price)));
   }
 
   if (input.matches("[data-available]")) {
     const id = input.dataset.available;
     setMenuEdit(id, { available: input.checked ? undefined : false });
     menuRow(id).classList.toggle("is-sold-out", !input.checked);
-    showToast(input.checked ? `${menuById[id].name} is back on the menu.` : `${menuById[id].name} is marked as sold out.`);
+    showToast(input.checked ? words.backOn(menuById[id].name) : words.markedOut(menuById[id].name));
   }
 
   if (input.name === "special") {
     saved.special = input.value;
     save();
-    document.querySelectorAll(".menu-item").forEach((row) => {
-      row.classList.toggle("is-special", row.dataset.item === input.value);
-    });
-    updateSpecial();
-    showToast(`Today's special is now the ${menuById[input.value].name}.`);
+    $$(".menu-item").forEach((row) => row.classList.toggle("is-special", row.dataset.item === input.value));
+    showToast(words.specialNow(menuById[input.value].name));
   }
 });
 
@@ -873,28 +1249,22 @@ $("[data-menu-reset]").addEventListener("click", () => {
   saved.special = defaultSpecial;
   save();
   renderMenu();
-  updateSpecial();
-  showToast("Back to the usual menu and prices.");
+  showToast(words.menuReset);
 });
 
 /* ---------- Stock ---------- */
 
 function renderStock() {
   const low = toOrder();
-  setText(
-    "[data-stock-intro]",
-    low.length
-      ? `${plural(low.length, "thing")} to order. Everything else will last at least four more days.`
-      : "Nothing to order right now. Everything will last at least four more days."
-  );
+  setText("[data-stock-intro]", low.length ? words.stockIntro(low.length) : words.stockNone);
 
   $("[data-stock]").innerHTML = stockGroups
     .map(
-      (group, index) => `<section class="card" aria-labelledby="stock-group-${index}">
-        <div class="card-head">
+      (group, index) => `<section class="block" aria-labelledby="stock-group-${index}">
+        <div class="block-head">
           <div>
             <h2 id="stock-group-${index}">${group.name}</h2>
-            <p class="card-sub">${group.note}</p>
+            <p class="sub">${group.note}</p>
           </div>
         </div>
         <ul class="stock-list">${group.items.map(stockRow).join("")}</ul>
@@ -910,21 +1280,21 @@ function stockRow(item) {
   let action = "";
 
   if (state.level === "ordered") {
-    action = `<p class="stock-ordered">Arrives ${weekdays[nextDelivery(item.supplier).getDay()]}
-      <button class="text-btn" type="button" data-unorder="${item.id}">Undo<span class="visually-hidden">, ${item.name}</span></button></p>`;
+    action = `<p class="stock-ordered">${words.arrives(weekdays[nextDelivery(item.supplier).getDay()])}
+      <button class="text-btn" type="button" data-unorder="${item.id}">${words.undo}<span class="visually-hidden">${comma}${item.name}</span></button></p>`;
   } else if (state.level !== "ok") {
-    action = `<button class="btn-small" type="button" data-order-stock="${item.id}">Mark as ordered<span class="visually-hidden">, ${item.name}</span></button>`;
+    action = `<button class="dy-btn sm" type="button" data-order-stock="${item.id}">${words.markOrdered}<span class="visually-hidden">${comma}${item.name}</span></button>`;
   }
 
   return `<li class="stock-item is-${state.level}">
     <div class="stock-top">
       <p class="list-title">${item.name}</p>
-      <p class="status-label status-${state.level}">${statusIcon(state.level)}${stockLabels[state.level]}</p>
+      <p class="status-label status-${state.level}">${statusIcon(state.level)}${words.stockLabels[state.level]}</p>
     </div>
-    <p class="list-sub stock-supplier">${supplier.name}, delivers ${listText(supplier.days.map((d) => `${weekdays[d]}s`))}</p>
+    <p class="list-sub stock-supplier">${words.delivers(supplier.name, listText(supplier.days.map((d) => words.deliveryDay(weekdays[d]))))}</p>
     <div class="meter" aria-hidden="true"><span style="--fill: ${fill.toFixed(3)}"></span></div>
     <div class="stock-bottom">
-      <p class="list-sub">${amount(item.level)} of ${amount(item.full)} ${item.unit}, ${daysLeftText(state.daysLeft)}</p>
+      <p class="list-sub">${words.levelText(amount(item.level), amount(item.full), item.unit, daysLeftText(state.daysLeft))}</p>
       ${action}
     </div>
   </li>`;
@@ -942,13 +1312,13 @@ function renderRota() {
   const totalHours = team.reduce((sum, person) => sum + personHours(person), 0);
   const todayClass = (i) => (i === todayIndex ? "is-today" : "");
 
-  setText("[data-rota-week]", `Week of ${longDate(monday)}`);
-  setText("[data-rota-sub]", `${amount(totalHours)} hours across ${team.length} people. Today is highlighted.`);
+  setText("[data-rota-week]", words.weekOf(longDate(monday)));
+  setText("[data-rota-sub]", words.rotaWeekSub(amount(totalHours), team.length));
 
   const head = `<thead><tr>
-    <th scope="col">Name</th>
-    ${days.map((date, i) => `<th scope="col" class="${todayClass(i)}">${dayAndDate(date)}${i === todayIndex ? '<span class="visually-hidden">, today</span>' : ""}</th>`).join("")}
-    <th scope="col" class="num">Hours</th>
+    <th scope="col">${words.name}</th>
+    ${days.map((date, i) => `<th scope="col" class="${todayClass(i)}">${dayAndDate(date)}${i === todayIndex ? `<span class="visually-hidden">${words.todayHidden}</span>` : ""}</th>`).join("")}
+    <th scope="col" class="num">${words.hours}</th>
   </tr></thead>`;
 
   const body = team
@@ -959,7 +1329,7 @@ function renderRota() {
           .map((shift, i) =>
             shift
               ? `<td class="${todayClass(i)}"><span class="shift">${shiftTime(shift[0])} –<br />${shiftTime(shift[1])}</span></td>`
-              : `<td class="is-off ${todayClass(i)}">Off</td>`
+              : `<td class="is-off ${todayClass(i)}">${words.off}</td>`
           )
           .join("")}
         <td class="num">${amount(personHours(person))}</td>
@@ -968,7 +1338,7 @@ function renderRota() {
     .join("");
 
   const foot = `<tfoot><tr>
-    <th scope="row">People in</th>
+    <th scope="row">${words.peopleIn}</th>
     ${days.map((_, i) => `<td class="${todayClass(i)}">${team.filter((person) => person.shifts[i]).length}</td>`).join("")}
     <td class="num">${amount(totalHours)}</td>
   </tr></tfoot>`;
@@ -986,7 +1356,7 @@ function renderReviews() {
   const average = Object.entries(reviewCounts).reduce((sum, [rating, n]) => sum + rating * n, 0) / totalReviews;
 
   setText("[data-rating-figure]", average.toFixed(1));
-  setText("[data-rating-sub]", `out of 5, from ${count(totalReviews)} reviews`);
+  setText("[data-rating-sub]", words.outOf(totalReviews));
   barList(
     $("[data-rating-bars]"),
     [5, 4, 3, 2, 1].map((rating) => ({ id: String(rating), label: plural(rating, "star"), value: reviewCounts[rating] })),
@@ -994,7 +1364,7 @@ function renderReviews() {
   );
 
   const waiting = needsReply().length;
-  $('[data-reviews-filter="reply"]').textContent = waiting ? `Needs a reply (${waiting})` : "Needs a reply";
+  $('[data-reviews-filter="reply"]').textContent = waiting ? words.needsReplyCount(waiting) : words.needsReply;
 
   const list = reviewsFilter === "reply" ? needsReply() : reviews;
   $("[data-reviews]").innerHTML = list.map(reviewHTML).join("");
@@ -1007,39 +1377,37 @@ function reviewHTML(review) {
 
   if (editingReview === review.id) {
     replyBlock = `<form class="reply-form" data-reply-form="${review.id}">
-      <label class="visually-hidden" for="reply-${review.id}">Your reply to ${review.name}</label>
-      <textarea class="field" id="reply-${review.id}" rows="3" maxlength="600" placeholder="Write back as Logan">${escapeHTML(reply)}</textarea>
+      <label class="visually-hidden" for="reply-${review.id}">${words.replyTo(review.name)}</label>
+      <textarea class="field" id="reply-${review.id}" rows="3" maxlength="600" placeholder="${words.replyPlaceholder}">${escapeHTML(reply)}</textarea>
       <div class="reply-actions">
-        <button class="btn-small is-solid" type="submit">Post reply</button>
-        <button class="text-btn" type="button" data-cancel-reply="${review.id}">Cancel</button>
+        <button class="dy-btn sm is-solid" type="submit">${words.postReply}</button>
+        <button class="text-btn" type="button" data-cancel-reply="${review.id}">${words.cancel}</button>
       </div>
     </form>`;
   } else if (reply) {
     replyBlock = `<div class="reply">
-      <p class="reply-label">Your reply</p>
+      <p class="reply-label">${words.yourReply}</p>
       <p>${escapeHTML(reply)}</p>
-      <button class="text-btn" type="button" data-edit-reply="${review.id}">Edit reply<span class="visually-hidden"> to ${review.name}</span></button>
+      <button class="text-btn" type="button" data-edit-reply="${review.id}">${words.editReply}<span class="visually-hidden">${words.toName(review.name)}</span></button>
     </div>`;
   } else {
-    replyBlock = `<button class="btn-small" type="button" data-edit-reply="${review.id}">Reply to ${review.name}</button>`;
+    replyBlock = `<button class="dy-btn sm" type="button" data-edit-reply="${review.id}">${words.replyButton(review.name)}</button>`;
   }
 
-  return `<li class="card review${reply ? "" : " needs-reply"}">
+  return `<li class="review${reply ? "" : " needs-reply"}">
     <div class="review-head">
       ${stars(review.rating)}
-      <p class="review-meta"><strong>${review.name}</strong> on ${review.source}, ${daysAgoText(review.daysAgo)}</p>
+      <p class="review-meta">${words.reviewMeta(review.name, words.sources[review.source], daysAgoText(review.daysAgo))}</p>
     </div>
     <p class="review-text">${escapeHTML(review.text)}</p>
     ${replyBlock}
   </li>`;
 }
 
-document.querySelectorAll("[data-reviews-filter]").forEach((button) => {
+$$("[data-reviews-filter]").forEach((button) => {
   button.addEventListener("click", () => {
     reviewsFilter = button.dataset.reviewsFilter;
-    document
-      .querySelectorAll("[data-reviews-filter]")
-      .forEach((other) => other.setAttribute("aria-pressed", String(other === button)));
+    $$("[data-reviews-filter]").forEach((other) => other.setAttribute("aria-pressed", String(other === button)));
     renderReviews();
   });
 });
@@ -1056,7 +1424,7 @@ document.addEventListener("submit", (event) => {
   editingReview = null;
   renderReviews();
   updateCounts();
-  showToast(text ? "Reply posted. In the demo, it stays in this browser." : "Reply removed.");
+  showToast(text ? words.replyPosted : words.replyRemoved);
   ($(`[data-edit-reply="${id}"]`) || $('[data-reviews-filter][aria-pressed="true"]'))?.focus();
 });
 
@@ -1072,7 +1440,7 @@ document.addEventListener("click", (event) => {
   if (target.dataset.tableToggle) {
     const chart = document.getElementById(target.dataset.tableToggle);
     const showTable = $(".chart-table", chart).hidden;
-    target.textContent = showTable ? "Show as chart" : "Show as table";
+    target.textContent = showTable ? words.showChart : words.showTable;
     $(".chart-plot", chart).hidden = showTable;
     $(".chart-table", chart).hidden = !showTable;
     hideTooltip();
@@ -1084,7 +1452,7 @@ document.addEventListener("click", (event) => {
     save();
     renderStock();
     updateCounts();
-    showToast(`${item.name} ordered from ${suppliers[item.supplier].name}.`);
+    showToast(words.orderedFrom(item.name, suppliers[item.supplier].name));
     $(`[data-unorder="${item.id}"]`)?.focus();
   }
 
@@ -1115,13 +1483,13 @@ document.addEventListener("click", (event) => {
 /* ---------- Pages ---------- */
 
 const views = {
-  today: { title: "Today", render: renderToday },
-  orders: { title: "Orders", render: renderOrders },
-  sales: { title: "Sales", render: renderSales },
-  menu: { title: "Menu", render: renderMenu },
-  stock: { title: "Stock", render: renderStock },
-  rota: { title: "Rota", render: renderRota },
-  reviews: { title: "Reviews", render: renderReviews },
+  today: renderToday,
+  orders: renderOrders,
+  sales: renderSales,
+  menu: renderMenu,
+  stock: renderStock,
+  rota: renderRota,
+  reviews: renderReviews,
 };
 
 let currentView = null;
@@ -1130,24 +1498,36 @@ function showView(name) {
   const firstLoad = currentView === null;
   currentView = name;
 
-  document.querySelectorAll("[data-view]").forEach((view) => {
+  $$("[data-view]").forEach((view) => {
     view.hidden = view.dataset.view !== name;
   });
-  document.querySelectorAll("[data-view-link]").forEach((link) => {
+  $$("[data-view-link]").forEach((link) => {
     if (link.dataset.viewLink === name) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   });
+  // on phones, "More" lights up for the pages it holds
+  moreButton.classList.toggle("is-current", ["sales", "rota", "reviews"].includes(name));
 
-  document.title = `${views[name].title} | Logan'sCafe dashboard`;
+  document.title = `${words.views[name]} | ${words.appName}`;
+  // switching language keeps you on the same page
+  $$(".lang").forEach((link) => (link.hash = name));
   hideTooltip();
-  views[name].render();
-  moveNavMarker();
+  views[name]();
+  moveNavInk();
+  markScrollingTables();
 
   if (!firstLoad) {
     window.scrollTo({ top: 0 });
     $(`[data-view="${name}"] h1`).focus({ preventScroll: true });
   }
 }
+
+// A table wider than the screen gets a note saying it scrolls sideways
+function markScrollingTables() {
+  $$(".table-wrap").forEach((wrap) => wrap.classList.toggle("can-scroll", wrap.scrollWidth > wrap.clientWidth + 1));
+}
+
+window.addEventListener("resize", markScrollingTables);
 
 window.addEventListener("hashchange", () => {
   const name = location.hash.slice(1);
@@ -1157,16 +1537,14 @@ window.addEventListener("hashchange", () => {
 /* ---------- Keep the live parts moving ---------- */
 
 function refreshLive() {
-  updateTopbar();
+  updateDayline();
   updateCounts();
   if (currentView === "today") renderToday();
   if (currentView === "orders") renderOrders();
 }
 
-updateTopbar();
-updateSpecial();
+updateDayline();
 updateCounts();
 showView(location.hash.slice(1) in views ? location.hash.slice(1) : "today");
-requestAnimationFrame(() => navMarker.classList.add("is-ready")); // glide from now on, don't slide in on load
 
 setInterval(refreshLive, 20 * 1000);
